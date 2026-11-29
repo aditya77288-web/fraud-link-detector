@@ -137,7 +137,8 @@ test('POST /api/threat-check: Valid public URL - Clean domain returns isThreat f
   process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-mock-key';
 
   mockSafeBrowsingFetch = async (url) => {
-    assert.ok(String(url).includes('urls[]=') && String(url).includes('clean-example.com'));
+    assert.deepEqual(new URL(String(url)).searchParams.getAll('urls'), ['https://clean-example.com/login']);
+    assert.equal(new URL(String(url)).searchParams.has('urls[]'), false);
     assert.ok(String(url).includes('key=test-mock-key'));
     return new Response(JSON.stringify({ threats: [], cacheDuration: '3600s' }), {
       status: 200,
