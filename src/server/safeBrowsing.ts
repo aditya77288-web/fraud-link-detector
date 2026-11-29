@@ -206,7 +206,114 @@ function isJsonContentType(contentType: string | null): boolean {
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 }
 
-export async function querySafeBrowsing(
+export type ProtoField = { number: number; wireType: number; value: bigint | Uint8Array };
+
+function readProtoVarint(bytes: Uint8Array, state: { offset: number }): bigint {
+  let value = 0n;
+  for (let shift = 0n; shift < 70n; shift += 7n) {
+    if (state.offset >= bytes.length) throw new Error('Truncated protobuf varint');
+    const byte = bytes[state.offset++];
+    value |= BigInt(byte & 0x7f) << shift;
+    if ((byte & 0x80) === 0) return value;
+  }
+  throw new Error('Invalid protobuf varint');
+}
+
+function readProtoFields(bytes: Uint8Array): ProtoField[] {
+  const fields: ProtoField[] = [];
+  const state = { offset: 0 };
+  while (state.offset < bytes.length) {
+    const key = readProtoVarint(bytes, state);
+    const number = Number(key >> 3n);
+    const wireType = Number(key & 7n);
+    if (number === 0) throw new Error('Invalid protobuf field number');
+    let value: bigint | Uint8Array;
+    if (wireType === 0) {
+      value = readProtoVarint(bytes, state);
+    } else if (wireType === 1) {
+      if (state.offset + 8 > bytes.length) throw new Error('Truncated protobuf fixed64');
+      value = bytes.slice(state.offset, state.offset + 8);
+      state.offset += 8;
+    } else if (wireType === 2) {
+      const length = readProtoVarint(bytes, state);
+      if (length > BigInt(bytes.length - state.offset)) throw new Error('Truncated protobuf field');
+      const end = state.offset + Number(length);
+      value = bytes.slice(state.offset, end);
+      state.offset = end;
+    } else if (wireType === 5) {
+      if (state.offset + 4 > bytes.length) throw new Error('Truncated protobuf fixed32');
+      value = bytes.slice(state.offset, state.offset + 4);
+      state.offset += 4;
+    } else {
+      throw new Error('Unsupported protobuf wire type');
+    }
+    fields.push({ number, wireType, value });
+  }
+  return fields;
+}
+
+const SAFE_BROWSING_THREAT_TYPES: Record<number, string> = {
+  1: 'MALWARE',
+  2: 'SOCIAL_ENGINEERING',
+  3: 'UNWANTED_SOFTWARE',
+  4: 'POTENTIALLY_HARMFUL_APPLICATION',
+};
+
+function parseSafeBrowsingProto(bytes: Uint8Array): {
+  threats: Array<{ threatTypes: string[] }>;
+  cacheDuration?: string;
+} {
+  const fields = readProtoFields(bytes);
+  const threats: Array<{ threatTypes: string[] }> = [];
+  let cacheDuration: string | undefined;
+
+  for (const field of fields) {
+    if (field.number === 1 && field.wireType === 2) {
+      const nested = readProtoFields(field.value as Uint8Array);
+      const threatValues: number[] = [];
+      for (const threatField of nested) {
+        if (threatField.number === 2 && threatField.wireType === 0) {
+          threatValues.push(Number(threatField.value));
+        } else if (threatField.number === 2 && threatField.wireType === 2) {
+          const packed = threatField.value as Uint8Array;
+          const state = { offset: 0 };
+          while (state.offset < packed.length) threatValues.push(Number(readProtoVarint(packed, state)));
+        }
+      }
+      threats.push({
+        threatTypes: Array.from(new Set(threatValues.map((value) =>
+          SAFE_BROWSING_THREAT_TYPES[value] || `UNKNOWN_THREAT_TYPE_${value}`
+        ))),
+      });
+    } else if (field.number === 2 && field.wireType === 2) {
+      const durationFields = readProtoFields(field.value as Uint8Array);
+      let seconds = 0n;
+      let nanos = 0n;
+      for (const durationField of durationFields) {
+        if (durationField.number === 1 && durationField.wireType === 0) {
+          seconds = BigInt.asIntN(64, durationField.value as bigint);
+        } else if (durationField.number === 2 && durationField.wireType === 0) {
+          nanos = BigInt.asIntN(32, durationField.value as bigint);
+        }
+      }
+      if (nanos <= -1_000_000_000n || nanos >= 1_000_000_000n) {
+        throw new Error('Invalid protobuf duration nanos');
+      }
+      const fraction = nanos === 0n ? '' : `.${String(nanos < 0n ? -nanos : nanos).padStart(9, '0').replace(/0+$/, '')}`;
+      cacheDuration = `${seconds}${fraction}s`;
+    }
+  }
+
+  return { threats, cacheDuration };
+}
+
+function isProtobufContentType(contentType: string | null): boolean {
+  if (!contentType) return false;
+  const mediaType = contentType.split(';', 1)[0].trim().toLowerCase();
+  return mediaType === 'application/x-protobuf' || mediaType === 'application/protobuf';
+}
+
+async function querySafeBrowsing(
   sanitizedUrl: string,
   apiKey?: string,
   fetchFn: typeof fetch = fetch
@@ -226,13 +333,12 @@ export async function querySafeBrowsing(
   const endpointUrl = new URL('https://safebrowsing.googleapis.com/v5/urls:search');
   endpointUrl.searchParams.append('urls', sanitizedUrl);
   endpointUrl.searchParams.append('key', apiKey.trim());
-  endpointUrl.searchParams.append('alt', 'json');
   const endpoint = endpointUrl.toString();
 
   try {
     const response = await fetchFn(endpoint, {
       method: 'GET',
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/x-protobuf' },
       signal: AbortSignal.timeout(5000), // 5-second timeout
     });
 
@@ -318,7 +424,27 @@ export async function querySafeBrowsing(
     }
 
     const successContentType = response.headers.get('content-type');
-    if (!isJsonContentType(successContentType)) {
+    let data: {
+      threats?: Array<{ url?: string; threatTypes?: string[] }>;
+      cacheDuration?: string;
+    };
+
+    if (isJsonContentType(successContentType)) {
+      try {
+        data = await response.json() as typeof data;
+      } catch {
+        console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not valid JSON)');
+        return returnUnavailable();
+      }
+    } else if (isProtobufContentType(successContentType)) {
+      try {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        data = parseSafeBrowsingProto(bytes);
+      } catch {
+        console.error('Google Safe Browsing diagnostic classification [MALFORMED_PROTOBUF]: HTTP 200 (response body was not valid protobuf)');
+        return returnUnavailable();
+      }
+    } else {
       const safeContentType = (successContentType || 'missing')
         .replace(/[^a-zA-Z0-9.+-]/g, '')
         .slice(0, 80);
@@ -326,17 +452,6 @@ export async function querySafeBrowsing(
         `Google Safe Browsing diagnostic classification [UNEXPECTED_CONTENT_TYPE]: HTTP ${response.status} (content type: ${safeContentType})`
       );
       try { await response.body?.cancel(); } catch {}
-      return returnUnavailable();
-    }
-
-    let data: {
-      threats?: Array<{ url?: string; threatTypes?: string[] }>;
-      cacheDuration?: string;
-    };
-    try {
-      data = await response.json() as typeof data;
-    } catch {
-      console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not valid JSON)');
       return returnUnavailable();
     }
 

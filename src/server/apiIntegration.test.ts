@@ -136,7 +136,9 @@ test('POST /api/threat-check: Valid public URL - Clean domain returns isThreat f
   const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
   process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-mock-key';
 
-  mockSafeBrowsingFetch = async (url) => {
+  mockSafeBrowsingFetch = async (url, init) => {
+    assert.equal(new Headers(init?.headers).get('accept'), 'application/x-protobuf');
+    assert.equal(new URL(String(url)).searchParams.has('alt'), false);
     assert.deepEqual(new URL(String(url)).searchParams.getAll('urls'), ['https://clean-example.com/login']);
     assert.equal(new URL(String(url)).searchParams.has('urls[]'), false);
     assert.ok(String(url).includes('key=test-mock-key'));
@@ -156,6 +158,71 @@ test('POST /api/threat-check: Valid public URL - Clean domain returns isThreat f
     assert.equal(res.data.isThreat, false);
     assert.deepEqual(res.data.threatTypes, []);
     assert.equal(res.data.cacheDuration, '3600s');
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check: Protobuf clean response is parsed as a completed check', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-mock-key';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    new Uint8Array([0x12, 0x03, 0x08, 0x90, 0x1c]),
+    { status: 200, headers: { 'Content-Type': 'application/x-protobuf' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://clean-example.com/login' });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.checked, true);
+    assert.equal(res.data.isThreat, false);
+    assert.deepEqual(res.data.threatTypes, []);
+    assert.equal(res.data.cacheDuration, '3600s');
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check: Protobuf threat response returns the threat classification', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-mock-key';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    new Uint8Array([0x0a, 0x03, 0x12, 0x01, 0x02, 0x12, 0x02, 0x08, 0x01]),
+    { status: 200, headers: { 'Content-Type': 'application/x-protobuf' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://malicious-phish.net/' });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.checked, true);
+    assert.equal(res.data.isThreat, true);
+    assert.deepEqual(res.data.threatTypes, ['SOCIAL_ENGINEERING']);
+    assert.equal(res.data.cacheDuration, '1s');
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check: Malformed protobuf response remains inconclusive', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-mock-key';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    new Uint8Array([0x0a, 0xff]),
+    { status: 200, headers: { 'Content-Type': 'application/x-protobuf' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://example.com' });
+    assert.equal(res.status, 502);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, false);
+    assert.ok(!('isThreat' in res.data));
   } finally {
     process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
     mockSafeBrowsingFetch = undefined;
