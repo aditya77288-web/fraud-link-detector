@@ -125,7 +125,8 @@ test('querySafeBrowsing: Mocked upstream v5 threat match returns isThreat true',
     // Assert request is GET with correct v5 URL search parameter and key
     assert.ok(typeof url === 'string');
     assert.ok(url.startsWith('https://safebrowsing.googleapis.com/v5/urls:search?'));
-    assert.ok(url.includes('urls[]='));
+    assert.deepEqual(new URL(url).searchParams.getAll('urls'), ['https://malicious-phish.net/login']);
+    assert.equal(new URL(url).searchParams.has('urls[]'), false);
     assert.ok(url.includes('key=test-fake-key'));
 
     return new Response(
@@ -180,7 +181,8 @@ test('querySafeBrowsing: Mocked upstream v5 multiple threat types returns dedupl
 test('querySafeBrowsing: Mocked upstream v5 clean result returns isThreat false', async () => {
   const mockFetch: typeof fetch = async (url) => {
     assert.ok(typeof url === 'string');
-    assert.ok(url.includes('urls[]='));
+    assert.deepEqual(new URL(url).searchParams.getAll('urls'), ['https://clean-example.com/about']);
+    assert.equal(new URL(url).searchParams.has('urls[]'), false);
 
     return new Response(JSON.stringify({ threats: [], cacheDuration: '3600s' }), {
       status: 200,
@@ -202,7 +204,8 @@ test('querySafeBrowsing: Mocked upstream 500 error returns generic temporary una
     assert.equal(options?.method, 'GET');
     assert.ok(typeof url === 'string');
     assert.ok(url.includes('/v5/urls:search'));
-    assert.ok(url.includes('urls[]='));
+    assert.deepEqual(new URL(url).searchParams.getAll('urls'), ['https://example.com/']);
+    assert.equal(new URL(url).searchParams.has('urls[]'), false);
     return new Response(JSON.stringify({ error: { code: 400, message: 'Invalid argument: raw upstream error detail' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
   };
 
