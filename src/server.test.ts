@@ -207,7 +207,7 @@ test('querySafeBrowsing: Requests and parses Safe Browsing protobuf responses', 
     assert.equal(options?.method, 'GET');
     const headers = new Headers(options?.headers);
     assert.equal(headers.get('accept'), 'application/x-protobuf');
-    return new Response(new Uint8Array([0x12, 0x03, 0x08, 0x01]), {
+    return new Response(new Uint8Array([0x12, 0x02, 0x08, 0x01]), {
       status: 200,
       headers: { 'Content-Type': 'application/x-protobuf' },
     });
