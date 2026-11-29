@@ -27,6 +27,7 @@ A full-stack cybersecurity portfolio project for investigating suspicious links,
   - [Sensitive Data Sanitization & Redaction](#sensitive-data-sanitization--redaction)
 - [Local Heuristic Engine & Scoring Matrix](#local-heuristic-engine--scoring-matrix)
 - [Scam Awareness Warning Engine](#scam-awareness-warning-engine)
+- [Google Safe Browsing v5 Integration & Regression Suite](#google-safe-browsing-v5-integration--regression-suite)
 - [API Reference](#api-reference)
 - [Visual Walkthrough](#visual-walkthrough)
 - [Quick Demo Guide](#quick-demo-guide)
@@ -143,7 +144,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **PWA Web Share Target (Android & Desktop)**: Receives shared suspicious links or message text from chat apps (WhatsApp, Telegram, SMS) with explicit candidate confirmation before analysis.
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
-- [x] **Automated Test Suite**: 223 automated unit and integration tests across 13 test suites covering parser logic, risk engine rules, warning engine classifications, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, and hermetic backend API integration testing.
+- [x] **Automated Test Suite**: 251 automated unit and integration tests across 13 test suites covering parser logic, risk engine rules, warning engine classifications, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
 
 ### 2. Partially Implemented Features
 
@@ -270,6 +271,63 @@ Important privacy and safety details:
 - API responses use `Cache-Control: no-store`.
 - Optional API keys must remain server-side and must never be committed.
 - A screenshot request is not local-only: the target URL is sent to the configured external screenshot provider. Review that provider's terms and privacy policy before enabling this feature in a deployment.
+
+---
+
+## Google Safe Browsing v5 Integration & Regression Suite
+
+Fraud Link Detector integrates the official Google Safe Browsing Lookup API v5 (`GET /v5/urls:search`) through an isolated server-side proxy route (`POST /api/threat-check`). This architecture prevents browser clients from contacting external threat databases directly and ensures API keys are never exposed in client bundles or network traffic.
+
+### 1. Integration Architecture & Protocol Mechanics
+- **API Version & Endpoint**: Queries `https://safebrowsing.googleapis.com/v5/urls:search?urls={sanitizedUrl}&key={apiKey}` using HTTP `GET`.
+- **Content Negotiation**: Sends `Accept: application/x-protobuf` and decodes binary protocol buffers as well as standard JSON (`application/json`) responses.
+- **Strict HTTP Status Validation**: Validates `response.ok` before attempting body parsing. Non-200 responses are never parsed as clean records.
+- **Safe Response Parsing**: Handles missing `Content-Length`, chunked transfer encodings, and malformed non-object JSON payloads (e.g. primitives or nulls) by classifying them as `MALFORMED_JSON` or `UNEXPECTED_CONTENT_TYPE` and returning safe 502 unavailable status codes rather than false-negative clean classifications.
+- **Zero-Secret Diagnostic Classification**: Categorizes upstream errors in server logs (`API_NOT_ENABLED`, `API_KEY_INVALID`, `KEY_RESTRICTIONS`, `QUOTA_EXCEEDED`, `INVALID_ARGUMENT`, `PERMISSION_DENIED`, `MALFORMED_JSON`, `UNEXPECTED_CONTENT_TYPE`, `TIMEOUT`, `NETWORK_ERROR`) while strictly redacting API keys and target URLs (`key=[REDACTED]`, `[URL_REDACTED]`).
+- **Sanitization Before Upstream Transmission**: Embedded authority credentials (`https://user:password@target.com`) are stripped prior to query construction.
+
+### 2. Environment Variable Configuration
+The Safe Browsing integration is strictly optional. When unconfigured, the application functions seamlessly in offline structural heuristic mode:
+
+| Deployment Context | Variable Name | Configuration Procedure |
+|:---|:---|:---|
+| **Local Development** | `GOOGLE_SAFE_BROWSING_API_KEY` | Set in `.env`: `GOOGLE_SAFE_BROWSING_API_KEY=AIzaSy...` (loaded automatically by `server.ts`). |
+| **Vercel Serverless** | `GOOGLE_SAFE_BROWSING_API_KEY` | Configure in Vercel Dashboard under **Project Settings > Environment Variables** (Production, Preview, Development). Never prefix with `VITE_`. |
+| **Unconfigured Mode** | *(Omitted or empty)* | Endpoint responds with HTTP 200 `{ configured: false, status: 'unconfigured' }`. Client UI displays the `"Unconfigured"` badge and notes offline heuristic mode. |
+
+### 3. The Six Automated Regression Test Scenarios
+To guarantee reliability and prevent silent false negatives, the integration is verified against six explicit regression scenarios across both backend HTTP integration tests (`src/server/apiIntegration.test.ts`) and frontend threat state / Scam Awareness Engine tests (`src/utils/threatStates.test.ts`):
+
+| Scenario | Upstream Simulation / Condition | Backend HTTP Status & Response | Frontend Threat State & Badge | Scam Awareness Engine Findings & Actionable Guidance | Invariant / Security Rule |
+|:---|:---|:---|:---|:---|:---|
+| **1. Clean URL** | Google returns HTTP 200 with 0 threat matches (`threats: []`). | `200 OK`<br>`{ configured: true, checked: true, isThreat: false, threatTypes: [] }` | Status: `clean`<br>Badge: `"Clean Record"` (blue) | No Category D or F warnings. Disclaimer explicitly notes absence of threat records does not guarantee safety. | Must include non-guarantee phrasing; never states URL is definitively safe. |
+| **2. Threat Detected** | Google returns HTTP 200 with cataloged threats (`MALWARE`, `SOCIAL_ENGINEERING`). | `200 OK`<br>`{ configured: true, checked: true, isThreat: true, threatTypes: [...] }` | Status: `threat_detected`<br>Badge: `"Threat Detected"` (rose) | Category D (`warn-known-threat`): `critical` severity, `confirmed` confidence. Directs user not to open link or enter credentials. If `SOCIAL_ENGINEERING` is present, Category A confidence is elevated to `confirmed`. | High-concern alert rendered; threat categories enumerated. |
+| **3. Invalid API Key** | Google returns HTTP 400/403 with `API_KEY_INVALID` / `INVALID_ARGUMENT`. | `502 Bad Gateway`<br>`{ configured: true, checked: false, error: 'Threat intelligence service is temporarily unavailable.' }` | Status: `unavailable`<br>Badge: `"Unavailable"` (amber) | Category F (`warn-inconclusive-checks`): `info` severity, `inconclusive` confidence. Recommended action: *"Do not interpret unavailable checks as a clean result."* | NEVER marked as clean; API key stripped from error logs and response. |
+| **4. Quota Exceeded** | Google returns HTTP 429 with `RESOURCE_EXHAUSTED` / Quota Exceeded. | `502 Bad Gateway`<br>`{ configured: true, checked: false, error: 'Threat intelligence service is temporarily unavailable.' }` | Status: `unavailable`<br>Badge: `"Unavailable"` (amber) | Category F (`warn-inconclusive-checks`): explains secondary checks unavailable; prompts reliance on local heuristics. | Rate limit errors must never produce false-negative clean classifications. |
+| **5. Service Unavailable** | Simulated upstream failure (HTTP 500/503) or network timeout. | `502 Bad Gateway` (or `504 Gateway Timeout`)<br>`{ configured: true, checked: false, error: '...' }` | Status: `unavailable`<br>Badge: `"Unavailable"` (amber) | Category F (`warn-inconclusive-checks`): notes temporary service unavailability while local heuristic analysis remains active. | Upstream outages fail safe to unavailable status; never mislabeled clean. |
+| **6. API Key Missing** | `GOOGLE_SAFE_BROWSING_API_KEY` unset or empty string. | `200 OK`<br>`{ configured: false, status: 'unconfigured', message: '...' }` | Status: `unconfigured`<br>Badge: `"Unconfigured"` (slate) | Category F (`warn-inconclusive-checks`): indicates server runs offline structural heuristic mode only. | Never reports clean; clearly communicates that external intelligence is inactive. |
+
+### 4. Running the Safe Browsing Test Suites
+All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
+
+```bash
+# Execute the complete automated test suite (all 251 tests)
+npm test
+
+# Run backend API integration tests (including the 6 Safe Browsing scenarios)
+npx tsx --test src/server/apiIntegration.test.ts
+
+# Run frontend threat state and Scam Awareness Engine contracts
+npx tsx --test src/utils/threatStates.test.ts
+
+# Run server-side unit tests
+npx tsx --test src/server.test.ts
+```
+
+### 5. Known Threat Intelligence Limitations
+- **Zero-Day & Ephemeral Lures**: Threat intelligence feeds rely on discovery, reporting, and crawling pipelines. Brand-new phishing campaigns (such as SMS package lures on newly registered domains) often operate for hours before landing in public databases.
+- **Heuristic Defense Complementarity**: Fraud Link Detector's deterministic client-side heuristic engine (embedded authority credentials, homoglyph Punycode characters, suspicious ports, and URL length) provides an essential complementary defense layer that operates independently of external database availability.
+- **Non-Guarantee Invariant**: A `"Clean Record"` response from Safe Browsing signifies only that the URL is not currently listed in Google's threat feeds. It does **not** constitute a warranty or guarantee of safety.
 
 ---
 
@@ -534,7 +592,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Performs TypeScript type checking (`tsc --noEmit`).
-- `npm test`: Runs all 223 automated unit and integration test cases across 13 test specifications (`tsx --test ...`).
+- `npm test`: Runs all 251 automated unit and integration test cases across 13 test specifications (`tsx --test ...`).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -602,20 +660,20 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The repository currently defines **223 test cases** across **13 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
+The repository currently defines **251 test cases** across **13 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
 - `src/utils/urlParser.test.ts` (6 tests): RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
-- `src/utils/riskEngine.test.ts` (8 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
-- `src/utils/historyStorage.test.ts` (4 tests): Local storage persistence, LRU bounds, token and credential redaction.
-- `src/server.test.ts` (30 tests): Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, and RDAP lookup parsing.
-- `src/utils/threatStates.test.ts` (5 tests): Exact messaging contracts for Clean, Threat, Unconfigured, and Unavailable states.
+- `src/utils/riskEngine.test.ts` (9 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
+- `src/utils/historyStorage.test.ts` (5 tests): Local storage persistence, LRU bounds, token and credential redaction.
+- `src/server.test.ts` (35 tests): Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
+- `src/utils/threatStates.test.ts` (12 tests): Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
 - `src/server/dnsRecon.test.ts` (39 tests): Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
-- `src/server/redirectInspector.test.ts` (16 tests): Multi-hop redirect limits, protocol downgrade alerts, SSRF defenses, loopback blocks, and connection pinning.
+- `src/server/redirectInspector.test.ts` (17 tests): Multi-hop redirect limits, protocol downgrade alerts, SSRF defenses, loopback blocks, and connection pinning.
 - `src/utils/clipboardUrl.test.ts` (13 tests): Safe user-triggered clipboard reading, permissions rejection handling, and embedded link extraction.
 - `src/utils/shareTarget.test.ts` (9 tests): Android Web Share Target parameter parsing, candidate extraction, and query string cleanup.
-- `src/server/screenshotService.test.ts` (13 tests): Remote visual preview, local pre-flight SSRF blocks, secondary URL validation, incremental streaming limits, and binary magic bytes validation.
-- `src/utils/warningEngine.test.ts` (20 tests): Scam Awareness Warning Engine categories, contextual path-keyword classification, port 8080 wording, and regression verification for IP hosts with path keywords.
+- `src/server/screenshotService.test.ts` (15 tests): Remote visual preview, local pre-flight SSRF blocks, secondary URL validation, incremental streaming limits, and binary magic bytes validation.
+- `src/utils/warningEngine.test.ts` (21 tests): Scam Awareness Warning Engine categories, contextual path-keyword classification, port 8080 wording, and regression verification for IP hosts with path keywords.
 - `src/server/vercelApi.test.ts` (18 tests): Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
-- `src/server/apiIntegration.test.ts` (42 tests): Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, and upstream timeout scenarios.
+- `src/server/apiIntegration.test.ts` (52 tests): Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.
 
 ---
 

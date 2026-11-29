@@ -371,6 +371,173 @@ test('POST /api/threat-check: Upstream timeout scenario returns 504 with generic
   }
 });
 
+test('POST /api/threat-check [Regression Scenario 1 - Clean URL]: Google returns valid response with zero threat matches (state: clean)', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-regression-key-1';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    JSON.stringify({ threats: [], cacheDuration: '300s' }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://safe-portal.example.com/' });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, true);
+    assert.equal(res.data.isThreat, false);
+    assert.deepEqual(res.data.threatTypes, []);
+    assert.equal(res.data.cacheDuration, '300s');
+    assert.ok(typeof res.data.evaluatedAt === 'string');
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check [Regression Scenario 2 - Threat detected]: Google returns valid response with threat match (state: threat_detected)', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-regression-key-2';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    JSON.stringify({
+      threats: [{ url: 'https://malware-sample.net/dl', threatTypes: ['MALWARE'] }],
+      cacheDuration: '600s',
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://malware-sample.net/dl' });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, true);
+    assert.equal(res.data.isThreat, true);
+    assert.deepEqual(res.data.threatTypes, ['MALWARE']);
+    assert.equal(res.data.cacheDuration, '600s');
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check [Regression Scenario 3 - Invalid API key]: Google returns 400/403 API_KEY_INVALID error (state: unavailable, never clean)', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'invalid-secret-key-333';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    JSON.stringify({
+      error: {
+        code: 400,
+        message: 'API key not valid. Please pass a valid API key with key invalid-secret-key-333.',
+        status: 'INVALID_ARGUMENT',
+      },
+    }),
+    { status: 400, headers: { 'Content-Type': 'application/json' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://example.com/login' });
+    assert.equal(res.status, 502);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, false);
+    assert.equal(res.data.error, 'Threat intelligence service is temporarily unavailable.');
+    assert.equal(res.data.isThreat, undefined);
+    assert.ok(!JSON.stringify(res.data).includes('invalid-secret-key-333'));
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check [Regression Scenario 4 - Quota exceeded]: Google returns 429 RESOURCE_EXHAUSTED error (state: unavailable, never clean)', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'quota-key-444';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    JSON.stringify({
+      error: {
+        code: 429,
+        message: 'Quota exceeded for quota metric urls:search',
+        status: 'RESOURCE_EXHAUSTED',
+      },
+    }),
+    { status: 429, headers: { 'Content-Type': 'application/json' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://example.com/path' });
+    assert.equal(res.status, 502);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, false);
+    assert.equal(res.data.error, 'Threat intelligence service is temporarily unavailable.');
+    assert.equal(res.data.isThreat, undefined);
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check [Regression Scenario 5 - Google service unavailable]: Upstream 503 or network failure returns 502 (state: unavailable, never clean)', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-key-555';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    'Service Temporarily Unavailable',
+    { status: 503, headers: { 'Content-Type': 'text/plain' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://example.com/status' });
+    assert.equal(res.status, 502);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, false);
+    assert.equal(res.data.error, 'Threat intelligence service is temporarily unavailable.');
+    assert.equal(res.data.isThreat, undefined);
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
+test('POST /api/threat-check [Regression Scenario 6 - API key missing]: Unconfigured environment returns 200 unconfigured (state: unconfigured, never clean)', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  delete process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://example.com/unconfigured-test' });
+    assert.equal(res.status, 200);
+    assert.equal(res.data.configured, false);
+    assert.equal(res.data.status, 'unconfigured');
+    assert.ok(res.data.message?.includes('not configured'));
+    assert.equal(res.data.isThreat, undefined);
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+  }
+});
+
+test('POST /api/threat-check: Malformed non-object JSON body returns 502 unavailable rather than clean', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-key-777';
+
+  mockSafeBrowsingFetch = async () => new Response(
+    '"unexpected-primitive-string"',
+    { status: 200, headers: { 'Content-Type': 'application/json' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://example.com/primitive-json' });
+    assert.equal(res.status, 502);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, false);
+    assert.equal(res.data.error, 'Threat intelligence service is temporarily unavailable.');
+    assert.equal(res.data.isThreat, undefined);
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
 // ============================================================================
 // 2. POST /api/recon Integration Tests
 // ============================================================================
