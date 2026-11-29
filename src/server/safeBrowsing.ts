@@ -197,7 +197,7 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000) {
 
 /**
  * Queries the official Google Safe Browsing v5 urls:search API.
- * Method: GET https://safebrowsing.googleapis.com/v5/urls:search?urls[]=...&key=...
+ * Method: GET https://safebrowsing.googleapis.com/v5/urls:search?urls=...&key=...
  * Never logs or exposes the API key or sensitive parameters.
  */
 export async function querySafeBrowsing(
@@ -218,9 +218,9 @@ export async function querySafeBrowsing(
   }
 
   const endpointUrl = new URL('https://safebrowsing.googleapis.com/v5/urls:search');
-  endpointUrl.searchParams.append('urls[]', sanitizedUrl);
+  endpointUrl.searchParams.append('urls', sanitizedUrl);
   endpointUrl.searchParams.append('key', apiKey.trim());
-  const endpoint = endpointUrl.toString().replace(/urls%5B%5D/g, 'urls[]');
+  const endpoint = endpointUrl.toString();
 
   try {
     const response = await fetchFn(endpoint, {
