@@ -204,7 +204,7 @@ test('querySafeBrowsing: Mocked upstream 500 error returns generic temporary una
     assert.equal(options?.method, 'GET');
     assert.ok(typeof url === 'string');
     assert.ok(url.includes('/v5/urls:search'));
-    assert.deepEqual(new URL(url).searchParams.getAll('urls'), ['https://example.com/']);
+    assert.deepEqual(new URL(url).searchParams.getAll('urls'), ['https://example.com']);
     assert.equal(new URL(url).searchParams.has('urls[]'), false);
     return new Response(JSON.stringify({ error: { code: 400, message: 'Invalid argument: raw upstream error detail' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
   };
