@@ -206,7 +206,7 @@ function isJsonContentType(contentType: string | null): boolean {
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 }
 
-export type ProtoField = { number: number; wireType: number; value: bigint | Uint8Array };
+type ProtoField = { number: number; wireType: number; value: bigint | Uint8Array };
 
 function readProtoVarint(bytes: Uint8Array, state: { offset: number }): bigint {
   let value = 0n;
@@ -313,7 +313,7 @@ function isProtobufContentType(contentType: string | null): boolean {
   return mediaType === 'application/x-protobuf' || mediaType === 'application/protobuf';
 }
 
-async function querySafeBrowsing(
+export async function querySafeBrowsing(
   sanitizedUrl: string,
   apiKey?: string,
   fetchFn: typeof fetch = fetch
