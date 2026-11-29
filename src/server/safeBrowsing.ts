@@ -436,6 +436,10 @@ export async function querySafeBrowsing(
         console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not valid JSON)');
         return returnUnavailable();
       }
+      if (!data || typeof data !== 'object') {
+        console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not a JSON object)');
+        return returnUnavailable();
+      }
     } else if (isProtobufContentType(successContentType)) {
       try {
         const bytes = new Uint8Array(await response.arrayBuffer());

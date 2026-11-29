@@ -4,12 +4,12 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-All 42 newly implemented integration tests pass alongside all 181 pre-existing unit and service tests, totaling **223 passed tests with 0 failures**.
+All 52 integration tests pass alongside all 199 unit and service tests, totaling **251 passed tests with 0 failures**.
 
 ```
 Total Test Suites: 13
-Total Tests: 223
-Passed: 223
+Total Tests: 251
+Passed: 251
 Failed: 0
 Execution Time: ~8.8s
 TypeScript Check: 0 Errors (tsc --noEmit)
@@ -140,20 +140,20 @@ npm test
 ### Full Test Distribution
 ```
 src/utils/urlParser.test.ts          - 6 tests  (PASS)
-src/utils/riskEngine.test.ts         - 8 tests  (PASS)
-src/utils/historyStorage.test.ts     - 4 tests  (PASS)
-src/server.test.ts                   - 30 tests (PASS)
-src/utils/threatStates.test.ts       - 5 tests  (PASS)
+src/utils/riskEngine.test.ts         - 9 tests  (PASS)
+src/utils/historyStorage.test.ts     - 5 tests  (PASS)
+src/server.test.ts                   - 35 tests (PASS)
+src/utils/threatStates.test.ts       - 12 tests (PASS)
 src/server/dnsRecon.test.ts          - 39 tests (PASS)
-src/server/redirectInspector.test.ts - 16 tests (PASS)
+src/server/redirectInspector.test.ts - 17 tests (PASS)
 src/utils/clipboardUrl.test.ts       - 13 tests (PASS)
 src/utils/shareTarget.test.ts        - 9 tests  (PASS)
-src/server/screenshotService.test.ts - 13 tests (PASS)
-src/utils/warningEngine.test.ts      - 20 tests (PASS)
+src/server/screenshotService.test.ts - 15 tests (PASS)
+src/utils/warningEngine.test.ts      - 21 tests (PASS)
 src/server/vercelApi.test.ts         - 18 tests (PASS)
-src/server/apiIntegration.test.ts    - 42 tests (PASS)
+src/server/apiIntegration.test.ts    - 52 tests (PASS)
 ------------------------------------------------------
-Total Passed: 223 / 223 (100% Pass Rate)
+Total Passed: 251 / 251 (100% Pass Rate)
 Failures: 0
 Skipped: 0
 ```

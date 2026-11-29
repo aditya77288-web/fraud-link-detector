@@ -234,6 +234,19 @@ test('querySafeBrowsing: Reports malformed JSON as unavailable rather than clean
   assert.equal(result.body.error, 'Threat intelligence service is temporarily unavailable.');
 });
 
+test('querySafeBrowsing: Reports non-object JSON primitive body as unavailable rather than clean', async () => {
+  const mockFetch: typeof fetch = async () => new Response('"unexpected-string-primitive"', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+
+  const result = await querySafeBrowsing('https://example.com/', 'test-fake-key', mockFetch);
+  assert.equal(result.status, 502);
+  assert.equal(result.body.checked, false);
+  assert.equal(result.body.isThreat, undefined);
+  assert.equal(result.body.error, 'Threat intelligence service is temporarily unavailable.');
+});
+
 test('querySafeBrowsing: Mocked upstream 500 error returns generic temporary unavailability error without leaking key or raw upstream message', async () => {
   const mockFetch: typeof fetch = async (url, options) => {
     assert.equal(options?.method, 'GET');
