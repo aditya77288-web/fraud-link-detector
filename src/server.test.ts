@@ -127,7 +127,8 @@ test('querySafeBrowsing: Mocked upstream v5 threat match returns isThreat true',
     assert.ok(url.startsWith('https://safebrowsing.googleapis.com/v5/urls:search?'));
     assert.deepEqual(new URL(url).searchParams.getAll('urls'), ['https://malicious-phish.net/login']);
     assert.equal(new URL(url).searchParams.has('urls[]'), false);
-    assert.equal(new URL(url).searchParams.get('alt'), 'json');
+    assert.equal(new URL(url).searchParams.has('alt'), false);
+    assert.equal(new Headers(options?.headers).get('accept'), 'application/x-protobuf');
     assert.equal(options?.method, 'GET');
     assert.ok(url.includes('key=test-fake-key'));
 
@@ -201,23 +202,23 @@ test('querySafeBrowsing: Mocked upstream v5 clean result returns isThreat false'
   assert.equal(result.body.cacheDuration, '3600s');
 });
 
-test('querySafeBrowsing: Requests JSON and rejects unexpected protobuf responses without parsing them', async () => {
-  const mockFetch: typeof fetch = async (url, options) => {
+test('querySafeBrowsing: Requests and parses Safe Browsing protobuf responses', async () => {
+  const mockFetch: typeof fetch = async (_url, options) => {
     assert.equal(options?.method, 'GET');
-    assert.equal(new URL(String(url)).searchParams.get('alt'), 'json');
     const headers = new Headers(options?.headers);
-    assert.equal(headers.get('accept'), 'application/json');
-    return new Response(Buffer.from([0x12, 0x03, 0x08, 0x01]), {
+    assert.equal(headers.get('accept'), 'application/x-protobuf');
+    return new Response(new Uint8Array([0x12, 0x03, 0x08, 0x01]), {
       status: 200,
       headers: { 'Content-Type': 'application/x-protobuf' },
     });
   };
 
   const result = await querySafeBrowsing('https://example.com/', 'test-fake-key', mockFetch);
-  assert.equal(result.status, 502);
+  assert.equal(result.status, 200);
   assert.equal(result.body.configured, true);
-  assert.equal(result.body.checked, false);
-  assert.equal(result.body.error, 'Threat intelligence service is temporarily unavailable.');
+  assert.equal(result.body.checked, true);
+  assert.equal(result.body.isThreat, false);
+  assert.equal(result.body.cacheDuration, '1s');
 });
 
 test('querySafeBrowsing: Reports malformed JSON as unavailable rather than clean', async () => {
