@@ -121,12 +121,14 @@ test('validateThreatCheckUrl removes embedded user credentials before sending up
 
 // 8. Mocked Upstream Tests: Safe handling of threat detection, clean results, and errors
 test('querySafeBrowsing: Mocked upstream v5 threat match returns isThreat true', async () => {
-  const mockFetch: typeof fetch = async (url) => {
+  const mockFetch: typeof fetch = async (url, options) => {
     // Assert request is GET with correct v5 URL search parameter and key
     assert.ok(typeof url === 'string');
     assert.ok(url.startsWith('https://safebrowsing.googleapis.com/v5/urls:search?'));
     assert.deepEqual(new URL(url).searchParams.getAll('urls'), ['https://malicious-phish.net/login']);
     assert.equal(new URL(url).searchParams.has('urls[]'), false);
+    assert.equal(new URL(url).searchParams.get('alt'), 'json');
+    assert.equal(options?.method, 'GET');
     assert.ok(url.includes('key=test-fake-key'));
 
     return new Response(
@@ -197,6 +199,38 @@ test('querySafeBrowsing: Mocked upstream v5 clean result returns isThreat false'
   assert.equal(result.body.isThreat, false);
   assert.deepEqual(result.body.threatTypes, []);
   assert.equal(result.body.cacheDuration, '3600s');
+});
+
+test('querySafeBrowsing: Requests JSON and rejects unexpected protobuf responses without parsing them', async () => {
+  const mockFetch: typeof fetch = async (url, options) => {
+    assert.equal(options?.method, 'GET');
+    assert.equal(new URL(String(url)).searchParams.get('alt'), 'json');
+    const headers = new Headers(options?.headers);
+    assert.equal(headers.get('accept'), 'application/json');
+    return new Response(Buffer.from([0x12, 0x03, 0x08, 0x01]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/x-protobuf' },
+    });
+  };
+
+  const result = await querySafeBrowsing('https://example.com/', 'test-fake-key', mockFetch);
+  assert.equal(result.status, 502);
+  assert.equal(result.body.configured, true);
+  assert.equal(result.body.checked, false);
+  assert.equal(result.body.error, 'Threat intelligence service is temporarily unavailable.');
+});
+
+test('querySafeBrowsing: Reports malformed JSON as unavailable rather than clean', async () => {
+  const mockFetch: typeof fetch = async () => new Response('not-json', {
+    status: 200,
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+  });
+
+  const result = await querySafeBrowsing('https://example.com/', 'test-fake-key', mockFetch);
+  assert.equal(result.status, 502);
+  assert.equal(result.body.checked, false);
+  assert.equal(result.body.isThreat, undefined);
+  assert.equal(result.body.error, 'Threat intelligence service is temporarily unavailable.');
 });
 
 test('querySafeBrowsing: Mocked upstream 500 error returns generic temporary unavailability error without leaking key or raw upstream message', async () => {
