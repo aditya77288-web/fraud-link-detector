@@ -197,9 +197,15 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000) {
 
 /**
  * Queries the official Google Safe Browsing v5 urls:search API.
- * Method: GET https://safebrowsing.googleapis.com/v5/urls:search?urls=...&key=...
+ * Method: GET https://safebrowsing.googleapis.com/v5/urls:search?urls=...&key=...&alt=json
  * Never logs or exposes the API key or sensitive parameters.
  */
+function isJsonContentType(contentType: string | null): boolean {
+  if (!contentType) return false;
+  const mediaType = contentType.split(';', 1)[0].trim().toLowerCase();
+  return mediaType === 'application/json' || mediaType.endsWith('+json');
+}
+
 export async function querySafeBrowsing(
   sanitizedUrl: string,
   apiKey?: string,
@@ -220,12 +226,23 @@ export async function querySafeBrowsing(
   const endpointUrl = new URL('https://safebrowsing.googleapis.com/v5/urls:search');
   endpointUrl.searchParams.append('urls', sanitizedUrl);
   endpointUrl.searchParams.append('key', apiKey.trim());
+  endpointUrl.searchParams.append('alt', 'json');
   const endpoint = endpointUrl.toString();
 
   try {
     const response = await fetchFn(endpoint, {
       method: 'GET',
+      headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(5000), // 5-second timeout
+    });
+
+    const returnUnavailable = (): { status: number; body: ThreatCheckResult } => ({
+      status: 502,
+      body: {
+        configured: true,
+        checked: false,
+        error: 'Threat intelligence service is temporarily unavailable.',
+      },
     });
 
     if (!response.ok) {
@@ -234,86 +251,94 @@ export async function querySafeBrowsing(
       let errorCode = response.status;
       let errorStatus = '';
       let errorMessage = '';
+      const contentType = response.headers.get('content-type');
 
-      try {
-        const text = await response.text();
-        try {
-          const errorJson = JSON.parse(text) as {
-            error?: { code?: number; message?: string; status?: string };
-          };
-          if (errorJson?.error) {
-            errorCode = errorJson.error.code || response.status;
-            errorStatus = errorJson.error.status || '';
-            errorMessage = errorJson.error.message || '';
-
-            const lowerMsg = errorMessage.toLowerCase();
-            const lowerStatus = errorStatus.toLowerCase();
-            const hasReason = (reason: string) =>
-              lowerMsg.includes(reason.toLowerCase()) ||
-              lowerStatus.includes(reason.toLowerCase());
-
-            if (hasReason('SERVICE_DISABLED') || lowerMsg.includes('not enabled') || lowerStatus === 'service_disabled') {
-              errorCategory = 'API_NOT_ENABLED';
-            } else if (
-              hasReason('API_KEY_INVALID') ||
-              hasReason('INVALID_API_KEY') ||
-              lowerMsg.includes('api key not valid') ||
-              lowerMsg.includes('api_key_invalid')
-            ) {
-              errorCategory = 'API_KEY_INVALID';
-            } else if (
-              hasReason('KEY_RESTRICTIONS') ||
-              hasReason('API_KEY_RESTRICTED') ||
-              lowerMsg.includes('restricted') ||
-              lowerMsg.includes('restriction')
-            ) {
-              errorCategory = 'KEY_RESTRICTIONS';
-            } else if (errorCode === 429 || hasReason('RESOURCE_EXHAUSTED') || lowerMsg.includes('quota') || lowerStatus === 'resource_exhausted') {
-              errorCategory = 'QUOTA_EXCEEDED';
-            } else if (errorCode === 400 || hasReason('INVALID_ARGUMENT') || lowerMsg.includes('invalid argument') || lowerStatus === 'invalid_argument') {
-              errorCategory = 'INVALID_ARGUMENT';
-            } else if (errorCode === 403 || hasReason('PERMISSION_DENIED') || lowerStatus === 'permission_denied') {
-              errorCategory = 'PERMISSION_DENIED';
-            }
-
-            // Sanitize errorMessage in errorDetail to guarantee no API keys or URLs in logs
-            const sanitizedMsg = errorMessage
-              .replace(/key=[^&\s]+/gi, 'key=[REDACTED]')
-              .replace(/https?:\/\/[^\s]+/gi, '[URL_REDACTED]');
-            errorDetail = ` (${errorStatus || errorCode}: ${sanitizedMsg})`;
-          }
-        } catch {
-          // Non-JSON response body (e.g. HTML 502/503 from proxy or gateway)
-          const sanitizedText = text
-            .slice(0, 100)
-            .replace(/key=[^&\s]+/gi, 'key=[REDACTED]')
-            .replace(/https?:\/\/[^\s]+/gi, '[URL_REDACTED]')
-            .trim();
-          if (sanitizedText) {
-            errorDetail = ` (Non-JSON: ${sanitizedText})`;
-          }
-        }
-      } catch {
-        // Fallback if response body reading fails
+      if (!isJsonContentType(contentType)) {
+        const safeContentType = (contentType || 'missing')
+          .replace(/[^a-zA-Z0-9.+-]/g, '')
+          .slice(0, 80);
+        console.error(
+          `Google Safe Browsing diagnostic classification [UNEXPECTED_CONTENT_TYPE]: HTTP ${response.status} (content type: ${safeContentType})`
+        );
+        try { await response.body?.cancel(); } catch {}
+        return returnUnavailable();
       }
 
-      // Log structured diagnostics safely - NEVER log API key, submitted URL, or complete request URL
-      console.error(`Google Safe Browsing diagnostic classification [${errorCategory}]: HTTP ${response.status}${errorDetail}`);
+      try {
+        const errorJson = await response.json() as {
+          error?: { code?: number; message?: string; status?: string };
+        };
+        if (errorJson?.error) {
+          errorCode = errorJson.error.code || response.status;
+          errorStatus = errorJson.error.status || '';
+          errorMessage = errorJson.error.message || '';
 
-      return {
-        status: 502,
-        body: {
-          configured: true,
-          checked: false,
-          error: 'Threat intelligence service is temporarily unavailable.',
-        },
-      };
+          const lowerMsg = errorMessage.toLowerCase();
+          const lowerStatus = errorStatus.toLowerCase();
+          const hasReason = (reason: string) =>
+            lowerMsg.includes(reason.toLowerCase()) ||
+            lowerStatus.includes(reason.toLowerCase());
+
+          if (hasReason('SERVICE_DISABLED') || lowerMsg.includes('not enabled') || lowerStatus === 'service_disabled') {
+            errorCategory = 'API_NOT_ENABLED';
+          } else if (
+            hasReason('API_KEY_INVALID') ||
+            hasReason('INVALID_API_KEY') ||
+            lowerMsg.includes('api key not valid') ||
+            lowerMsg.includes('api_key_invalid')
+          ) {
+            errorCategory = 'API_KEY_INVALID';
+          } else if (
+            hasReason('KEY_RESTRICTIONS') ||
+            hasReason('API_KEY_RESTRICTED') ||
+            lowerMsg.includes('restricted') ||
+            lowerMsg.includes('restriction')
+          ) {
+            errorCategory = 'KEY_RESTRICTIONS';
+          } else if (errorCode === 429 || hasReason('RESOURCE_EXHAUSTED') || lowerMsg.includes('quota') || lowerStatus === 'resource_exhausted') {
+            errorCategory = 'QUOTA_EXCEEDED';
+          } else if (errorCode === 400 || hasReason('INVALID_ARGUMENT') || lowerMsg.includes('invalid argument') || lowerStatus === 'invalid_argument') {
+            errorCategory = 'INVALID_ARGUMENT';
+          } else if (errorCode === 403 || hasReason('PERMISSION_DENIED') || lowerStatus === 'permission_denied') {
+            errorCategory = 'PERMISSION_DENIED';
+          }
+
+          const sanitizedMsg = errorMessage
+            .replace(/key=[^&\s]+/gi, 'key=[REDACTED]')
+            .replace(/https?:\/\/[^\s]+/gi, '[URL_REDACTED]');
+          errorDetail = ` (${errorStatus || errorCode}: ${sanitizedMsg})`;
+        }
+      } catch {
+        errorCategory = 'MALFORMED_JSON';
+        errorDetail = ' (upstream error response was not valid JSON)';
+      }
+
+      console.error(`Google Safe Browsing diagnostic classification [${errorCategory}]: HTTP ${response.status}${errorDetail}`);
+      return returnUnavailable();
     }
 
-    const data = (await response.json()) as {
+    const successContentType = response.headers.get('content-type');
+    if (!isJsonContentType(successContentType)) {
+      const safeContentType = (successContentType || 'missing')
+        .replace(/[^a-zA-Z0-9.+-]/g, '')
+        .slice(0, 80);
+      console.error(
+        `Google Safe Browsing diagnostic classification [UNEXPECTED_CONTENT_TYPE]: HTTP ${response.status} (content type: ${safeContentType})`
+      );
+      try { await response.body?.cancel(); } catch {}
+      return returnUnavailable();
+    }
+
+    let data: {
       threats?: Array<{ url?: string; threatTypes?: string[] }>;
       cacheDuration?: string;
     };
+    try {
+      data = await response.json() as typeof data;
+    } catch {
+      console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not valid JSON)');
+      return returnUnavailable();
+    }
 
     const threats = Array.isArray(data.threats) ? data.threats : [];
     const isThreat = threats.length > 0;
