@@ -185,6 +185,7 @@ export default function App() {
           .then(async (res) => {
             if (scanId !== scanIdRef.current) return;
             if (!res.ok) {
+              setReconState({ status: 'error', data: null, errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.' });
               setThreatIntelState({
                 status: 'error',
                 data: null,
