@@ -219,7 +219,8 @@ test('Scenario 7: Unconfigured provider is excluded from active score calculatio
 
   assert.equal(report.unconfiguredCount, 1);
   assert.equal(report.cleanSourceCount, 1);
-  assert.equal(report.assessment, 'No Known Threat Records');
+  assert.equal(report.assessment, 'Partially Available');
+  assert.ok(report.summary.includes('1 feed(s) are not configured'));
 });
 
 test('Scenario 8: All providers unavailable produces Intelligence Unavailable with zero confidence penalty', async () => {
@@ -496,7 +497,10 @@ test('Scenario 18a: UrlhausProvider parses threat response correctly', async () 
   };
 
   const provider = new UrlhausProvider();
-  const result = await provider.checkUrl('https://malware.example/bad.exe', { fetchFn: mockFetch });
+  const result = await provider.checkUrl('https://malware.example/bad.exe', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: mockFetch,
+  });
 
   assert.equal(result.status, 'threat_detected');
   assert.deepEqual(result.threatTypes, ['malware_download']);
@@ -515,7 +519,10 @@ test('Scenario 18b: UrlhausProvider parses clean no_results correctly', async ()
   };
 
   const provider = new UrlhausProvider();
-  const result = await provider.checkUrl('https://safe.example/index.html', { fetchFn: mockFetch });
+  const result = await provider.checkUrl('https://safe.example/index.html', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: mockFetch,
+  });
 
   assert.equal(result.status, 'clean');
   assert.equal(result.threatTypes.length, 0);
@@ -661,4 +668,70 @@ test('Scenario 19d: GET /api discovery includes /api/threat-intel', async () => 
   const body = await res.json() as { endpoints?: string[] };
   assert.ok(Array.isArray(body.endpoints));
   assert.ok(body.endpoints.includes('/api/threat-intel'));
+});
+
+
+test('Scenario 18e: URLhaus missing Auth-Key is explicitly unconfigured and makes no request', async () => {
+  const provider = new UrlhausProvider();
+  let called = false;
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: '',
+    fetchFn: async () => {
+      called = true;
+      return new Response('{}', { status: 200 });
+    },
+  });
+
+  assert.equal(result.status, 'unconfigured');
+  assert.equal(provider.isConfigured(), Boolean(process.env.URLHAUS_API_KEY?.trim()));
+  assert.equal(called, false);
+});
+
+test('Scenario 18f: URLhaus unknown query_status is unavailable, never clean', async () => {
+  const provider = new UrlhausProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: async () => new Response(
+      JSON.stringify({ query_status: 'invalid_url' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ),
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.confidence, 0);
+});
+
+test('Scenario 18g: PhishTank string valid/verified flags parse n as unverified, not malicious', async () => {
+  const provider = new PhishtankProvider();
+  const result = await provider.checkUrl('https://submitted.example/login', {
+    apiKey: 'test-phishtank-key',
+    fetchFn: async () => new Response(
+      JSON.stringify({
+        results: {
+          in_database: true,
+          valid: 'n',
+          verified: 'n',
+          phish_detail_page: 'https://phishtank.org/phish_detail.php?phish_id=456',
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ),
+  });
+
+  assert.equal(result.status, 'suspicious');
+  assert.notEqual(result.status, 'threat_detected');
+});
+
+test('Scenario 18h: PhishTank malformed response is unavailable, never clean', async () => {
+  const provider = new PhishtankProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-phishtank-key',
+    fetchFn: async () => new Response(
+      JSON.stringify({ unexpected: true }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ),
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.confidence, 0);
 });
