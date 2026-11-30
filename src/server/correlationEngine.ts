@@ -211,14 +211,21 @@ export async function correlateThreatIntelligence(
     confidenceScore = Math.min(75, 50 + suspiciousSourceCount * 15);
     summary = `${suspiciousSourceCount} threat intelligence source(s) flagged suspicious or unverified phishing indicators for this address.`;
   } else if (cleanSourceCount > 0) {
-    if (unavailableCount === 0) {
+    if (unavailableCount === 0 && unconfiguredCount === 0) {
       assessment = 'No Known Threat Records';
       confidenceScore = Math.min(75, 50 + cleanSourceCount * 10);
       summary = `None of the active threat intelligence providers (${cleanSourceCount} queried) currently catalog threat records for this destination. Note: This does not guarantee safety, as novel, targeted, or zero-day links may not yet be indexed.`;
     } else {
       assessment = 'Partially Available';
       confidenceScore = Math.min(60, 40 + cleanSourceCount * 10);
-      summary = `Partial threat intelligence available: responding provider(s) found no active threat records, but ${unavailableCount} feed(s) were temporarily unreachable.`;
+      const unavailableNote = unavailableCount > 0
+        ? `${unavailableCount} feed(s) were temporarily unreachable`
+        : '';
+      const unconfiguredNote = unconfiguredCount > 0
+        ? `${unconfiguredCount} feed(s) are not configured`
+        : '';
+      const gaps = [unavailableNote, unconfiguredNote].filter(Boolean).join(' and ');
+      summary = `Partial threat intelligence available: responding provider(s) found no active threat records, but ${gaps}.`;
     }
   } else {
     // No clean, no suspicious, no confirmed threat
