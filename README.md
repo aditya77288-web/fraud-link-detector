@@ -321,7 +321,9 @@ The Safe Browsing integration is strictly optional. When unconfigured, the appli
 |:---|:---|:---|
 | **Local Development** | `GOOGLE_SAFE_BROWSING_API_KEY` | Set in `.env`: `GOOGLE_SAFE_BROWSING_API_KEY=AIzaSy...` (loaded automatically by `server.ts`). |
 | **Vercel Serverless** | `GOOGLE_SAFE_BROWSING_API_KEY` | Configure in Vercel Dashboard under **Project Settings > Environment Variables** (Production, Preview, Development). Never prefix with `VITE_`. |
-| **Unconfigured Mode** | *(Omitted or empty)* | Endpoint responds with HTTP 200 `{ configured: false, status: 'unconfigured' }`. Client UI displays the `"Unconfigured"` badge and notes offline heuristic mode. |
+| **Local Development / Vercel** | `URLHAUS_API_KEY` | Required for the URLhaus Community API. Obtain an Auth-Key from the abuse.ch Authentication Portal and configure it server-side. |
+| **Local Development / Vercel** | `PHISHTANK_API_KEY` | Optional PhishTank application key. Register with PhishTank and configure it server-side to enable its URL lookup API. |
+| **Unconfigured Mode** | *(Omitted or empty)* | Each provider reports `unconfigured` when its required key is absent; missing provider credentials must never be interpreted as a clean lookup. |
 
 ### 3. The Six Automated Regression Test Scenarios
 To guarantee reliability and prevent silent false negatives, the integration is verified against six explicit regression scenarios across both backend HTTP integration tests (`src/server/apiIntegration.test.ts`) and frontend threat state / Scam Awareness Engine tests (`src/utils/threatStates.test.ts`):
