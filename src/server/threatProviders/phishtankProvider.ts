@@ -92,8 +92,45 @@ export class PhishtankProvider implements ThreatProvider {
       };
 
       const res = json?.results;
-      if (res?.in_database) {
-        if (res.valid) {
+      const parseFlag = (value: unknown): boolean | null => {
+        if (value === true || value === 'y' || value === 'yes') return true;
+        if (value === false || value === 'n' || value === 'no') return false;
+        return null;
+      };
+
+      if (!res || typeof res !== 'object') {
+        return {
+          providerId: this.id,
+          providerName: this.name,
+          status: 'unavailable',
+          threatTypes: [],
+          confidence: 0,
+          evidence: ['PhishTank returned an invalid response format.'],
+          evaluatedAt,
+          error: 'Invalid PhishTank response',
+          responseTimeMs,
+        };
+      }
+
+      const inDatabase = parseFlag(res.in_database);
+      if (inDatabase === null) {
+        return {
+          providerId: this.id,
+          providerName: this.name,
+          status: 'unavailable',
+          threatTypes: [],
+          confidence: 0,
+          evidence: ['PhishTank response omitted a valid in_database flag.'],
+          evaluatedAt,
+          error: 'Invalid PhishTank in_database flag',
+          responseTimeMs,
+        };
+      }
+
+      if (inDatabase) {
+        const isValid = parseFlag(res.valid);
+        const isVerified = parseFlag(res.verified);
+        if (isValid === true && isVerified === true) {
           return {
             providerId: this.id,
             providerName: this.name,
@@ -110,15 +147,29 @@ export class PhishtankProvider implements ThreatProvider {
           };
         }
 
+        if (isValid === false || isVerified === false) {
+          return {
+            providerId: this.id,
+            providerName: this.name,
+            status: 'suspicious',
+            threatTypes: ['unverified_phishing_submission'],
+            confidence: 60,
+            evidence: ['URL is present in PhishTank but is not currently both verified and valid.'],
+          evaluatedAt,
+            rawReference: res.phish_detail_page,
+            responseTimeMs,
+          };
+        }
+
         return {
           providerId: this.id,
           providerName: this.name,
-          status: 'suspicious',
-          threatTypes: ['unverified_phishing_submission'],
-          confidence: 60,
-          evidence: ['URL submitted to PhishTank as suspicious; pending full community verification.'],
+          status: 'unavailable',
+          threatTypes: [],
+          confidence: 0,
+          evidence: ['PhishTank returned incomplete verification flags for a listed URL.'],
           evaluatedAt,
-          rawReference: res.phish_detail_page,
+          error: 'Incomplete PhishTank verification flags',
           responseTimeMs,
         };
       }
