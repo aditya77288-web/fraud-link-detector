@@ -593,6 +593,12 @@ before(async () => {
 
   const app = createApp({
     threatIntelProviders: [mockP1, mockP2],
+    reconResolver: {
+      resolve4: async () => ['8.8.8.8'],
+      resolve6: async () => [],
+      resolveMx: async () => [],
+    },
+    reconFetch: async () => new Response('', { status: 404 }),
     disableRateLimiting: true,
   });
 
@@ -657,6 +663,10 @@ test('Scenario 19c: POST /api/threat-intel returns 200 and complete correlation 
   assert.ok(Array.isArray(report.providers));
   assert.equal(report.providers.length, 2);
   assert.ok(report.infrastructureCorrelation);
+  assert.equal(report.infrastructureCorrelation.dnsStatus, 'resolved');
+  assert.ok(report.reconData, 'The correlation endpoint must return the reconnaissance result');
+  assert.equal(report.reconData.hostname, 'clean-example.com');
+  assert.deepEqual(report.reconData.dns.aRecords, ['8.8.8.8']);
   assert.ok(report.disclaimer);
 });
 
