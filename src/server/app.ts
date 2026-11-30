@@ -11,6 +11,8 @@ import {
   FetchFunction,
   ScreenshotHostResolver,
 } from './screenshotService.js';
+import { correlateThreatIntelligence } from './correlationEngine.js';
+import { ThreatProvider } from './threatProviders/index.js';
 
 export interface ApiRouterOptions {
   safeBrowsingFetch?: typeof fetch;
@@ -21,6 +23,8 @@ export interface ApiRouterOptions {
   screenshotFetch?: FetchFunction;
   screenshotResolver?: ScreenshotHostResolver;
   disableRateLimiting?: boolean;
+  threatIntelProviders?: ThreatProvider[];
+  threatIntelFetch?: typeof fetch;
 }
 
 export function createApiRouter(options?: ApiRouterOptions): express.Router {
@@ -51,6 +55,7 @@ export function createApiRouter(options?: ApiRouterOptions): express.Router {
       endpoints: [
         '/api/health',
         '/api/threat-check',
+        '/api/threat-intel',
         '/api/recon',
         '/api/redirect-chain',
         '/api/screenshot',
@@ -172,6 +177,33 @@ export function createApiRouter(options?: ApiRouterOptions): express.Router {
     }
   );
 
+  // 6. POST /threat-intel: Multi-source threat intelligence correlation endpoint
+  router.post(
+    '/threat-intel',
+    threatCheckRateLimiter,
+    async (req: Request, res: Response, next: NextFunction) => {
+      res.setHeader('Cache-Control', 'no-store');
+      try {
+        const validation = validateThreatCheckUrl(req.body?.url);
+        if (!validation.valid || !validation.sanitizedUrl) {
+          res.status(validation.status || 400).json({
+            error: validation.error || 'Invalid URL provided.',
+          });
+          return;
+        }
+
+        const report = await correlateThreatIntelligence(validation.sanitizedUrl, {
+          providers: options?.threatIntelProviders,
+          fetchFn: options?.threatIntelFetch,
+        });
+
+        res.status(200).json(report);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   return router;
 }
 
@@ -209,7 +241,7 @@ export function createApp(options?: ApiRouterOptions): express.Express {
   //    '/health' instead of '/api/health'), normalize req.url to start with '/api'.
   // 3. Defensive fallback: If an upstream reverse proxy collapsed req.url to '/api' or '/api/',
   //    defensively check if 'x-vercel-original-url' or 'x-matched-path' provides the subpath.
-  const knownEndpoints = ['/health', '/threat-check', '/recon', '/redirect-chain', '/screenshot'];
+  const knownEndpoints = ['/health', '/threat-check', '/threat-intel', '/recon', '/redirect-chain', '/screenshot'];
   app.use((req: Request, _res: Response, next: NextFunction) => {
     // 1. Natural path preservation: If req.url is already an /api/ path, preserve as-is
     if (req.url.startsWith('/api/')) {

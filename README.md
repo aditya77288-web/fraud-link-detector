@@ -144,7 +144,8 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **PWA Web Share Target (Android & Desktop)**: Receives shared suspicious links or message text from chat apps (WhatsApp, Telegram, SMS) with explicit candidate confirmation before analysis.
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
-- [x] **Automated Test Suite**: 251 automated unit and integration tests across 13 test suites covering parser logic, risk engine rules, warning engine classifications, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
+- [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
+- [x] **Automated Test Suite**: 266 automated unit and integration tests across 14 test suites covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
 
 ### 2. Partially Implemented Features
 
@@ -211,7 +212,7 @@ URLs analyzed in security contexts often contain sensitive credentials or author
 
 ## Local Heuristic Engine & Scoring Matrix
 
-The client-side scanner evaluates URLs against 10 deterministic structural heuristics. Each rule contributes additive weight to the aggregate risk score (clamped between 0 and 100):
+The client-side scanner evaluates URLs against 11 deterministic structural heuristics. Each rule contributes additive weight to the aggregate risk score (clamped between 0 and 100):
 
 | Heuristic Indicator | Weight | Description & Security Rationale |
 |:---|:---:|:---|
@@ -225,11 +226,38 @@ The client-side scanner evaluates URLs against 10 deterministic structural heuri
 | **Suspicious Query Parameters** | +15 | Query strings containing credential harvesting flags (`redirect`, `return`, `token`, `password`). |
 | **Punycode / IDN Homograph** | +25 | Host labels starting with `xn--`, indicating internationalized character sets commonly exploited in homograph attacks. |
 | **Non-Standard Port** | +15 | Specified ports other than standard default web ports (Port 80 for HTTP, Port 443 for HTTPS). Port 8080 is explained as an alternative HTTP port without assuming malice. |
+| **Brand Impersonation & Lookalike** | +15 to +25 | Identifies lookalike domain structures, character substitutions (`0/o`, `1/l`, `rn/m`), typosquatting (Levenshtein distance), deceptive hyphenation (`paypal-security`), misleading subdomains, and Unicode homograph spoofing targeting high-profile brands. Excludes authentic properties and prevents double-counting with Punycode Rule 9. |
 
 ### Risk Categorization & Baseline Rules
 - **Low Risk (0–29)**: Minimal suspicious indicators. Displayed with explicit clarification: *"No obvious suspicious patterns detected. This does not guarantee the URL is safe."*
 - **Medium Risk (30–59)**: Multiple cautionary signals detected; warrants investigative caution.
 - **High Risk (60–100)**: Critical threat indicators detected (e.g. Punycode + Direct IP + Embedded Auth).
+
+---
+
+## Brand Impersonation & Lookalike Domain Detection (Phase 2)
+
+Fraud Link Detector includes an advanced, privacy-preserving client-side **Brand Impersonation & Lookalike Domain Engine** (`src/utils/lookalikeEngine.ts`) that executes entirely offline in the user's browser without making external reputation requests or navigating to untrusted destinations.
+
+### Detection Capabilities & Threat Vectors
+1. **Visual Character Substitutions (Leetspeak)**:
+   - Identifies deceptive visual replacements commonly exploited in phishing lures: `0` for `o` (`micros0ft.com`), `1` for `l` (`paypa1.com`), `rn` for `m` (`rnicrosoft.com`), `vv` for `w`, `cl` for `d`, and `5` for `s`.
+2. **Typosquatting & Edit-Distance Analysis**:
+   - Calculates Damerau-Levenshtein edit distance over normalized registrable domains (eTLD+1), identifying character transpositions, single-character omissions, and insertions (e.g., `goolge.com`, `amazone.com`, `netfllix.com`).
+3. **Misleading Subdomain Structures**:
+   - Inspects hierarchical host labels to intercept attacks where trusted brand domains or authentication keywords are nested as subdomains on attacker-controlled registrable hosts (e.g., `paypal.com.attacker.com`, `login.microsoft.com.phish.org`).
+4. **Suspicious Hyphenation & Phishing Affixes**:
+   - Detects brand tokens paired with high-risk lure keywords (`security`, `login`, `verify`, `account`, `support`, `billing`, `update`) in hyphenated domain structures (e.g., `paypal-security.com`, `apple-login.net`).
+5. **Unofficial TLD Brand Hijacking**:
+   - Flags exact high-profile brand stems registered across atypical or alternative top-level domains not officially owned by the institution (e.g., `paypal.xyz`, `apple.top`).
+6. **Unicode Homographs & RFC 3492 Punycode**:
+   - Features a dependency-free RFC 3492 Punycode decoder and Unicode confusable character map covering Cyrillic (`а`, `с`, `е`, `о`, `р`, `х`, `у`, `і`), Greek (`α`, `ο`, `ν`, `ρ`), and Latin lookalikes.
+   - Detects mixed-script attacks (e.g., `testа.com` mixing Latin and Cyrillic) while avoiding false flags on legitimate pure non-Latin internationalized domain names (IDNs) such as `пример.рф`.
+
+### Curated Brand Dataset & Exemptions
+- **Target Catalog**: 24 monitored high-risk brands across banking, cloud services, payments, messaging, and e-commerce (PayPal, Microsoft, Google, Apple, Amazon, Netflix, Meta, Chase, Bank of America, Wells Fargo, Stripe, Coinbase, Binance, WhatsApp, Telegram, etc.).
+- **Official Domain Exemption**: All official primary domains and legitimate alias properties (e.g., `paypal.me`, `live.com`, `office.com`, `fb.com`) and their authentic subdomains (`login.microsoft.com`, `accounts.google.com`) are recognized and exempted (`isLegitimateOfficial: true`, Status: `No Similarity Detected`).
+- **False-Positive Protections**: Legitimate independent companies (`microstrategy.com`, `appletree.com`) and URLs carrying brand terms exclusively in query parameters or URL resource paths (e.g., `https://example.com/checkout?gateway=paypal`) are strictly protected from false alerts.
 
 ---
 
@@ -311,11 +339,11 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (all 251 tests)
+# Execute the complete automated test suite (all 292 tests)
 npm test
 
-# Run backend API integration tests (including the 6 Safe Browsing scenarios)
-npx tsx --test src/server/apiIntegration.test.ts
+# Run backend API integration tests (including Safe Browsing and Threat Correlation)
+npx tsx --test src/server/apiIntegration.test.ts src/server/threatCorrelation.test.ts
 
 # Run frontend threat state and Scam Awareness Engine contracts
 npx tsx --test src/utils/threatStates.test.ts
@@ -592,7 +620,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Performs TypeScript type checking (`tsc --noEmit`).
-- `npm test`: Runs all 251 automated unit and integration test cases across 13 test specifications (`tsx --test ...`).
+- `npm test`: Runs all 292 automated unit and integration test cases across 15 test specifications (`tsx --test ...`).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -660,7 +688,7 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The repository currently defines **251 test cases** across **13 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
+The repository currently defines **292 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
 - `src/utils/urlParser.test.ts` (6 tests): RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts` (9 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
 - `src/utils/historyStorage.test.ts` (5 tests): Local storage persistence, LRU bounds, token and credential redaction.
@@ -672,8 +700,10 @@ The repository currently defines **251 test cases** across **13 dedicated test s
 - `src/utils/shareTarget.test.ts` (9 tests): Android Web Share Target parameter parsing, candidate extraction, and query string cleanup.
 - `src/server/screenshotService.test.ts` (15 tests): Remote visual preview, local pre-flight SSRF blocks, secondary URL validation, incremental streaming limits, and binary magic bytes validation.
 - `src/utils/warningEngine.test.ts` (21 tests): Scam Awareness Warning Engine categories, contextual path-keyword classification, port 8080 wording, and regression verification for IP hosts with path keywords.
-- `src/server/vercelApi.test.ts` (18 tests): Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
+- `src/server/vercelApi.test.ts` (18 tests): Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/threat-intel`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
 - `src/server/apiIntegration.test.ts` (52 tests): Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.
+- `src/utils/lookalikeEngine.test.ts` (15 tests): Brand impersonation, typosquatting (Damerau-Levenshtein), visual character substitutions (0/o, 1/l, rn/m), misleading subdomains, suspicious hyphenation, RFC 3492 Punycode decoding, mixed-script homoglyphs, non-Latin IDN false-positive exemptions, and Rule 11 risk scoring integration.
+- `src/server/threatCorrelation.test.ts` (26 tests): Multi-source threat correlation engine, URLhaus (abuse.ch) adapter, Google Safe Browsing v5 adapter, PhishTank community feed adapter, consensus resolution, conflicting intelligence detection, provider timeout isolation, infrastructure correlation (newly registered domains, ultra-recent domains <= 7 days, NXDOMAIN, direct numeric IPs), score boundary invariants, and POST /api/threat-intel HTTP endpoint integration.
 
 ---
 

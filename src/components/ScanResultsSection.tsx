@@ -22,6 +22,11 @@ import {
   ArrowRight,
   CornerDownRight,
   ChevronDown,
+  Fingerprint,
+  HelpCircle,
+  Radio,
+  ExternalLink,
+  Activity,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ParsedUrlDetails } from '../utils/urlParser';
@@ -29,15 +34,20 @@ import { assessUrlRisk, RiskAssessment } from '../utils/riskEngine';
 import { ThreatIntelligenceState } from '../types/threat';
 import { ReconClientState } from '../types/recon';
 import { RedirectClientState } from '../types/redirect';
+import { ThreatIntelClientState, OverallThreatAssessment } from '../types/threatIntel';
 import { ScreenshotPreviewCard } from './ScreenshotPreviewCard';
 import { generateScamAwarenessReport } from '../utils/warningEngine';
 import { ScamAwarenessReport, WarningSeverity } from '../types/warning';
+import { BrandImpersonationAnalysis, ImpersonationStatus } from '../types/brand';
+import { analyzeBrandImpersonation } from '../utils/lookalikeEngine';
 
 interface ScanResultsSectionProps {
   scannedResult: ParsedUrlDetails | null;
   threatState?: ThreatIntelligenceState;
   reconState?: ReconClientState;
   redirectState?: RedirectClientState;
+  impersonationState?: BrandImpersonationAnalysis | null;
+  threatIntelState?: ThreatIntelClientState;
 }
 
 export function ScanResultsSection({
@@ -45,6 +55,8 @@ export function ScanResultsSection({
   threatState = { status: 'idle' },
   reconState = { status: 'idle', data: null },
   redirectState = { status: 'idle', data: null },
+  impersonationState,
+  threatIntelState = { status: 'idle', data: null },
 }: ScanResultsSectionProps) {
   const [copied, setCopied] = useState(false);
   const [copiedHopIndex, setCopiedHopIndex] = useState<number | null>(null);
@@ -69,8 +81,15 @@ export function ScanResultsSection({
     setTimeout(() => setCopiedHopIndex(null), 2000);
   };
 
+  const impersonation: BrandImpersonationAnalysis | null =
+    impersonationState !== undefined
+      ? impersonationState
+      : scannedResult?.isValid
+      ? analyzeBrandImpersonation(scannedResult)
+      : null;
+
   const assessment: RiskAssessment | null = scannedResult?.isValid
-    ? assessUrlRisk(scannedResult)
+    ? assessUrlRisk(scannedResult, impersonation)
     : null;
 
   const scamReport: ScamAwarenessReport | null = scannedResult?.isValid
@@ -80,8 +99,51 @@ export function ScanResultsSection({
         threatState,
         reconState,
         redirectState,
+        impersonationAnalysis: impersonation,
+        threatCorrelationReport: threatIntelState?.data,
       })
     : null;
+
+  const getImpersonationStatusBadge = (status: ImpersonationStatus) => {
+    switch (status) {
+      case 'Possible Brand Impersonation':
+        return {
+          badge: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
+          card: 'bg-rose-950/20 border-rose-500/30',
+          icon: ShieldAlert,
+          label: 'Possible Brand Impersonation',
+        };
+      case 'Unicode Homograph Detected':
+        return {
+          badge: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
+          card: 'bg-rose-950/20 border-rose-500/30',
+          icon: ShieldAlert,
+          label: 'Unicode Homograph Detected',
+        };
+      case 'Potential Lookalike':
+        return {
+          badge: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
+          card: 'bg-amber-950/15 border-amber-500/25',
+          icon: AlertTriangle,
+          label: 'Potential Lookalike',
+        };
+      case 'No Similarity Detected':
+        return {
+          badge: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
+          card: 'bg-emerald-950/10 border-emerald-500/20',
+          icon: ShieldCheck,
+          label: 'No Similarity Detected',
+        };
+      case 'Analysis Unavailable':
+      default:
+        return {
+          badge: 'text-slate-400 bg-slate-800 border-slate-700',
+          card: 'bg-slate-900/60 border-slate-800',
+          icon: HelpCircle,
+          label: 'Analysis Unavailable',
+        };
+    }
+  };
 
   const getRiskLevelStyles = (level: string) => {
     switch (level) {
@@ -167,6 +229,69 @@ export function ScanResultsSection({
         return 'bg-slate-800 text-slate-300 border-slate-700';
       default:
         return 'bg-blue-500/20 text-blue-300 border-blue-500/30';
+    }
+  };
+
+  const getThreatAssessmentStyles = (assessmentValue: OverallThreatAssessment) => {
+    switch (assessmentValue) {
+      case 'Confirmed Threat':
+      case 'High-Risk Intelligence Match':
+        return {
+          badge: 'text-rose-400 bg-rose-500/15 border-rose-500/30',
+          card: 'bg-rose-950/20 border-rose-500/30',
+          text: 'text-rose-400',
+          bar: 'bg-rose-500',
+          icon: ShieldAlert,
+        };
+      case 'Conflicting Intelligence':
+        return {
+          badge: 'text-amber-400 bg-amber-500/15 border-amber-500/30',
+          card: 'bg-amber-950/20 border-amber-500/30',
+          text: 'text-amber-400',
+          bar: 'bg-amber-500',
+          icon: AlertTriangle,
+        };
+      case 'Suspicious Intelligence':
+        return {
+          badge: 'text-amber-400 bg-amber-500/15 border-amber-500/30',
+          card: 'bg-amber-950/15 border-amber-500/25',
+          text: 'text-amber-400',
+          bar: 'bg-amber-500',
+          icon: AlertTriangle,
+        };
+      case 'No Known Threat Records':
+        return {
+          badge: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30',
+          card: 'bg-emerald-950/10 border-emerald-500/20',
+          text: 'text-emerald-400',
+          bar: 'bg-emerald-500',
+          icon: ShieldCheck,
+        };
+      case 'Partially Available':
+        return {
+          badge: 'text-blue-400 bg-blue-500/15 border-blue-500/30',
+          card: 'bg-blue-950/15 border-blue-500/20',
+          text: 'text-blue-400',
+          bar: 'bg-blue-500',
+          icon: Info,
+        };
+      case 'Intelligence Unavailable':
+        return {
+          badge: 'text-amber-400 bg-amber-500/15 border-amber-500/30',
+          card: 'bg-amber-950/15 border-amber-500/20',
+          text: 'text-amber-400',
+          bar: 'bg-amber-500',
+          icon: AlertTriangle,
+        };
+      case 'Insufficient Intelligence':
+      default:
+        return {
+          badge: 'text-slate-400 bg-slate-800 border-slate-700',
+          card: 'bg-slate-900/60 border-slate-800',
+          text: 'text-slate-400',
+          bar: 'bg-slate-600',
+          icon: HelpCircle,
+        };
     }
   };
 
@@ -290,7 +415,7 @@ export function ScanResultsSection({
                         No obvious suspicious patterns detected
                       </p>
                       <p className="text-xs text-slate-400 mt-0.5">
-                        None of the 10 structural risk rules were triggered. However, please note that the absence of obvious patterns does not guarantee that a link or website is safe or trustworthy.
+                        None of the 11 structural risk rules were triggered. However, please note that the absence of obvious patterns does not guarantee that a link or website is safe or trustworthy.
                       </p>
                     </div>
                   </div>
@@ -661,6 +786,465 @@ export function ScanResultsSection({
                     </p>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* FEATURE: Advanced Threat Intelligence Correlation */}
+            {threatIntelState && threatIntelState.status !== 'idle' && (
+              <div
+                className="bg-slate-950/90 border border-slate-800 rounded-xl p-5 shadow-lg space-y-4 transition-all"
+                aria-labelledby="threat-intel-heading"
+              >
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-800/80">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-400">
+                      <Radio className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h3
+                        id="threat-intel-heading"
+                        className="text-base font-bold text-white tracking-tight flex items-center gap-2"
+                      >
+                        Advanced Threat Intelligence Correlation
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Multi-Source Threat Feeds · Consensus Resolution · Infrastructure Correlation
+                      </p>
+                    </div>
+                  </div>
+
+                  {threatIntelState.status === 'checking' && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-sky-400 font-mono self-start sm:self-auto">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Correlating Feeds...
+                    </span>
+                  )}
+
+                  {threatIntelState.status === 'completed' && threatIntelState.data && (() => {
+                    const styles = getThreatAssessmentStyles(threatIntelState.data.assessment);
+                    const AssessmentIcon = styles.icon;
+                    return (
+                      <span className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-bold border self-start sm:self-auto ${styles.badge}`}>
+                        <AssessmentIcon className="w-3.5 h-3.5" />
+                        {threatIntelState.data.assessment}
+                      </span>
+                    );
+                  })()}
+
+                  {threatIntelState.status === 'error' && (
+                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                      Correlation Unavailable
+                    </span>
+                  )}
+                </div>
+
+                {/* Loading state */}
+                {threatIntelState.status === 'checking' && (
+                  <div className="flex items-center gap-3 py-3 text-xs text-slate-400">
+                    <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
+                    <p>Concurrently querying Google Safe Browsing v5, URLhaus (abuse.ch), and community threat feeds...</p>
+                  </div>
+                )}
+
+                {/* Error state */}
+                {threatIntelState.status === 'error' && (
+                  <div className="p-3 bg-amber-950/20 border border-amber-500/20 rounded-lg text-xs text-amber-200/90 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <p>{threatIntelState.errorMessage || 'Threat intelligence correlation service is temporarily unavailable.'}</p>
+                  </div>
+                )}
+
+                {/* Completed Report */}
+                {threatIntelState.status === 'completed' && threatIntelState.data && (() => {
+                  const report = threatIntelState.data;
+                  const styles = getThreatAssessmentStyles(report.assessment);
+
+                  return (
+                    <div className="space-y-4">
+                      {/* Summary Banner & Confidence Meter */}
+                      <div className={`p-4 rounded-xl border ${styles.card} space-y-3`}>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <p className="text-xs sm:text-sm font-medium text-slate-200 leading-relaxed">
+                            {report.summary}
+                          </p>
+                          <div className="shrink-0 flex items-center gap-2">
+                            <span className="text-xs text-slate-400 uppercase tracking-wider font-mono">Threat Confidence:</span>
+                            <span className="text-sm font-bold text-white font-mono">{report.confidenceScore}/100</span>
+                          </div>
+                        </div>
+
+                        {/* Confidence Bar */}
+                        <div className="w-full bg-slate-900/80 rounded-full h-2 overflow-hidden border border-slate-800">
+                          <div
+                            className={`h-full transition-all duration-500 ${styles.bar}`}
+                            style={{ width: `${Math.max(4, report.confidenceScore)}%` }}
+                          />
+                        </div>
+
+                        {/* Counts Breakdown Pills */}
+                        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                          <span className={`px-2 py-0.5 rounded border font-mono ${report.confirmedMaliciousCount > 0 ? 'bg-rose-500/20 text-rose-300 border-rose-500/30 font-bold' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+                            Threat Matches: {report.confirmedMaliciousCount}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded border font-mono ${report.suspiciousSourceCount > 0 ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+                            Suspicious Sources: {report.suspiciousSourceCount}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded border font-mono ${report.cleanSourceCount > 0 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
+                            Clean Records: {report.cleanSourceCount}
+                          </span>
+                          {(report.unavailableCount > 0 || report.unconfiguredCount > 0) && (
+                            <span className="px-2 py-0.5 rounded border bg-slate-900 text-slate-400 border-slate-800 font-mono">
+                              Offline / Unconfigured: {report.unavailableCount + report.unconfiguredCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Providers Breakdown Grid */}
+                      <div>
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                          <Activity className="w-3.5 h-3.5 text-sky-400" />
+                          Individual Threat Feed Diagnostics
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                          {report.providers.map((p) => {
+                            const isThreat = p.status === 'threat_detected';
+                            const isClean = p.status === 'clean';
+                            const isSuspicious = p.status === 'suspicious';
+                            const isUnconfigured = p.status === 'unconfigured';
+
+                            return (
+                              <div
+                                key={p.providerId}
+                                className={`p-3.5 rounded-lg border text-xs flex flex-col justify-between transition-all ${
+                                  isThreat
+                                    ? 'bg-rose-950/25 border-rose-500/30 text-rose-200'
+                                    : isSuspicious
+                                    ? 'bg-amber-950/20 border-amber-500/25 text-amber-200'
+                                    : isClean
+                                    ? 'bg-slate-900/70 border-slate-800 text-slate-300'
+                                    : 'bg-slate-900/40 border-slate-800/80 text-slate-400'
+                                }`}
+                              >
+                                <div>
+                                  <div className="flex items-start justify-between gap-1 mb-2">
+                                    <span className="font-semibold text-slate-200">{p.providerName}</span>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border shrink-0 ${
+                                        isThreat
+                                          ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                                          : isSuspicious
+                                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                          : isClean
+                                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                          : isUnconfigured
+                                          ? 'bg-slate-800 text-slate-400 border-slate-700'
+                                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                      }`}
+                                    >
+                                      {p.status.replace('_', ' ')}
+                                    </span>
+                                  </div>
+
+                                  {p.threatTypes && p.threatTypes.length > 0 && (
+                                    <div className="mb-2">
+                                      <span className="text-[10px] uppercase font-mono text-rose-400 block mb-0.5">Threat:</span>
+                                      <span className="font-mono text-rose-300 bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-800/40 text-[11px] block truncate">
+                                        {p.threatTypes.join(', ')}
+                                      </span>
+                                    </div>
+                                  )}
+
+                                  <ul className="space-y-1 text-slate-400 text-[11px] leading-relaxed mb-2">
+                                    {p.evidence.map((ev, i) => (
+                                      <li key={i} className="flex items-start gap-1">
+                                        <span className="text-slate-600 mt-0.5">•</span>
+                                        <span>{ev}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+
+                                <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px] text-slate-500 font-mono mt-1">
+                                  <span>{p.responseTimeMs !== undefined ? `${p.responseTimeMs}ms` : 'cached'}</span>
+                                  {p.rawReference && (
+                                    <a
+                                      href={p.rawReference}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-sky-400 hover:text-sky-300 hover:underline flex items-center gap-1"
+                                    >
+                                      Reference
+                                      <ExternalLink className="w-2.5 h-2.5" />
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Domain & Infrastructure Correlation */}
+                      {report.infrastructureCorrelation && (
+                        <div className="p-3.5 bg-slate-900/60 border border-slate-800 rounded-lg text-xs space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+                              <Network className="w-3.5 h-3.5 text-indigo-400" />
+                              Domain & Infrastructure Intelligence Correlation
+                            </span>
+                            {report.infrastructureCorrelation.isUltraRecent ? (
+                              <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 font-bold">
+                                Ultra-Recent Domain (≤7 Days)
+                              </span>
+                            ) : report.infrastructureCorrelation.isNewlyRegistered ? (
+                              <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
+                                Newly Registered (≤30 Days)
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 py-1 text-[11px] font-mono text-slate-400">
+                            <div className="bg-slate-950/60 p-2 rounded border border-slate-800/80">
+                              <span className="text-slate-500 block text-[10px]">Domain Age:</span>
+                              <span className="text-slate-200">
+                                {report.infrastructureCorrelation.domainAgeDays !== undefined
+                                  ? `${report.infrastructureCorrelation.domainAgeDays} days`
+                                  : 'Withheld / Undisclosed'}
+                              </span>
+                            </div>
+                            <div className="bg-slate-950/60 p-2 rounded border border-slate-800/80">
+                              <span className="text-slate-500 block text-[10px]">DNS Status:</span>
+                              <span className="text-slate-200 uppercase">
+                                {report.infrastructureCorrelation.dnsStatus}
+                              </span>
+                            </div>
+                            <div className="bg-slate-950/60 p-2 rounded border border-slate-800/80">
+                              <span className="text-slate-500 block text-[10px]">Mail Exchange (MX):</span>
+                              <span className="text-slate-200">
+                                {report.infrastructureCorrelation.hasMailExchange ? 'Configured' : 'No MX Records'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {report.infrastructureCorrelation.observations.length > 0 && (
+                            <ul className="space-y-1 text-[11px] text-slate-400 pt-1">
+                              {report.infrastructureCorrelation.observations.map((obs, idx) => (
+                                <li key={idx} className="flex items-start gap-1.5">
+                                  <CornerDownRight className="w-3 h-3 text-indigo-400 shrink-0 mt-0.5" />
+                                  <span>{obs}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Explicit Non-Guarantee Disclaimer */}
+                      <div className="p-3 bg-slate-900/40 border border-slate-800/80 rounded-lg text-slate-400 text-[11px] flex items-start gap-2 leading-relaxed">
+                        <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                        <p>{report.disclaimer}</p>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* FEATURE: Brand & Domain Impersonation Analysis */}
+            {impersonation && (
+              <div
+                className="bg-slate-950/90 border border-slate-800 rounded-xl p-5 shadow-lg space-y-4 transition-all"
+                aria-labelledby="brand-impersonation-heading"
+              >
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-800/80">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+                      <Fingerprint className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <h3
+                        id="brand-impersonation-heading"
+                        className="text-base font-bold text-white tracking-tight flex items-center gap-2"
+                      >
+                        Brand & Domain Impersonation Analysis
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Lookalike detection, deceptive character mapping, and brand spoofing analysis
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Impersonation Status Badge */}
+                  <div className="self-start sm:self-auto">
+                    {(() => {
+                      const badgeInfo = getImpersonationStatusBadge(impersonation.status);
+                      const BadgeIcon = badgeInfo.icon;
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${badgeInfo.badge}`}
+                        >
+                          <BadgeIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                          {impersonation.status}
+                        </span>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* Domain & Brand Comparison Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {/* 1. Observed Domain */}
+                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+                    <div>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
+                        Observed Domain
+                      </span>
+                      <div className="text-sm font-bold font-mono text-white break-all">
+                        {impersonation.homoglyphDetails?.hasPunycode || impersonation.homoglyphDetails?.hasMixedScript
+                          ? impersonation.homoglyphDetails.decodedUnicode
+                          : impersonation.observedDomain}
+                      </div>
+                    </div>
+                    <div className="text-xs text-slate-400 mt-2 font-mono">
+                      eTLD+1: {impersonation.registrableDomain || 'N/A'}
+                      {impersonation.subdomainPart && (
+                        <span className="block text-[11px] text-slate-500 truncate">
+                          Subdomain: {impersonation.subdomainPart}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 2. Suspected Target Brand */}
+                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+                    <div>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
+                        Suspected Target Brand
+                      </span>
+                      <div className="text-sm font-bold text-white">
+                        {impersonation.suspectedBrand || 'None detected'}
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-2">
+                      {impersonation.isLegitimateOfficial
+                        ? 'Official authentic brand property'
+                        : impersonation.suspectedBrand
+                        ? 'High-profile brand target match'
+                        : 'No monitored brand keywords matched'}
+                    </p>
+                  </div>
+
+                  {/* 3. Official Web Address */}
+                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+                    <div>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
+                        Official Domain
+                      </span>
+                      <div className="text-sm font-bold font-mono text-slate-200">
+                        {impersonation.officialDomain || 'N/A'}
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-2">
+                      {impersonation.isLegitimateOfficial
+                        ? 'Inspected link matches official domain'
+                        : impersonation.officialDomain
+                        ? 'Legitimate institutional web address'
+                        : 'Not applicable'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Homoglyph / Deceptive Character Details (if applicable) */}
+                {impersonation.homoglyphDetails &&
+                  (impersonation.homoglyphDetails.deceptiveChars.length > 0 ||
+                    impersonation.homoglyphDetails.hasPunycode) && (
+                    <div className="p-3.5 rounded-xl bg-rose-950/20 border border-rose-500/30 text-xs space-y-2">
+                      <div className="flex items-center gap-2 text-rose-300 font-semibold">
+                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                        <span>Deceptive Unicode Characters / Homoglyph Breakdown</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
+                        <div className="bg-slate-950/80 p-2 rounded border border-slate-800">
+                          <span className="text-slate-400 block text-[10px] uppercase">Decoded Unicode:</span>
+                          <span className="text-rose-300 font-bold">{impersonation.homoglyphDetails.decodedUnicode}</span>
+                        </div>
+                        <div className="bg-slate-950/80 p-2 rounded border border-slate-800">
+                          <span className="text-slate-400 block text-[10px] uppercase">Normalized Representation:</span>
+                          <span className="text-emerald-300 font-bold">{impersonation.homoglyphDetails.normalizedRepresentation}</span>
+                        </div>
+                      </div>
+                      {impersonation.homoglyphDetails.deceptiveChars.length > 0 && (
+                        <div className="space-y-1 pt-1">
+                          <span className="text-[11px] font-semibold text-slate-300 block">
+                            Substituted Characters ({impersonation.homoglyphDetails.deceptiveChars.length}):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {impersonation.homoglyphDetails.deceptiveChars.map((dc, i) => (
+                              <span
+                                key={i}
+                                className="px-2 py-0.5 rounded bg-slate-900 border border-rose-500/40 text-rose-300 font-mono text-xs"
+                              >
+                                &lsquo;{dc.char}&rsquo; ({dc.codePoint}, {dc.script}) &rarr; Latin &lsquo;{dc.replacesLatin}&rsquo;
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                {/* Reasons and Detected Patterns */}
+                {impersonation.reasons.length > 0 && (
+                  <div className="space-y-1.5 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                      Detected Impersonation & Lookalike Indicators ({impersonation.reasons.length})
+                    </span>
+                    <div className="space-y-1.5">
+                      {impersonation.reasons.map((r, i) => (
+                        <div key={i} className="flex items-start gap-2 text-xs text-slate-300">
+                          <span className="text-blue-400 font-bold shrink-0">&bull;</span>
+                          <span>{r}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Recommended Action Callout */}
+                <div
+                  className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
+                    impersonation.status === 'Possible Brand Impersonation' ||
+                    impersonation.status === 'Unicode Homograph Detected'
+                      ? 'bg-rose-950/20 border-rose-500/30 text-rose-200'
+                      : impersonation.status === 'Potential Lookalike'
+                      ? 'bg-amber-950/20 border-amber-500/30 text-amber-200'
+                      : 'bg-emerald-950/15 border-emerald-500/25 text-emerald-200'
+                  }`}
+                >
+                  {impersonation.status === 'Possible Brand Impersonation' ||
+                  impersonation.status === 'Unicode Homograph Detected' ? (
+                    <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  ) : impersonation.status === 'Potential Lookalike' ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  )}
+                  <div>
+                    <span className="font-bold text-white block mb-0.5">Recommended Action:</span>
+                    <span className="leading-relaxed">{impersonation.recommendedAction}</span>
+                  </div>
+                </div>
+
+                {/* Non-Guarantee Disclaimer */}
+                <div className="pt-2 border-t border-slate-800/80 flex items-start gap-2 text-[11px] text-slate-400">
+                  <Info className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
+                  <p>
+                    <strong className="text-slate-300">Detection Notice:</strong> Impersonation and lookalike domain detection compares hostnames against a curated catalog of high-target brands and common deceptive patterns. The absence of a detected brand match does not guarantee that a domain or website is legitimate or safe.
+                  </p>
+                </div>
               </div>
             )}
 

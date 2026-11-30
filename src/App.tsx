@@ -16,15 +16,20 @@ import {
 import { ThreatIntelligenceState } from './types/threat';
 import { ReconClientState } from './types/recon';
 import { RedirectClientState } from './types/redirect';
+import { ThreatIntelClientState } from './types/threatIntel';
 import { parseShareTargetParams, cleanShareQueryParams } from './utils/shareTarget';
 import { DetectedCandidate } from './components/UrlInputSection';
+import { analyzeBrandImpersonation } from './utils/lookalikeEngine';
+import { BrandImpersonationAnalysis } from './types/brand';
 
 export default function App() {
   const [inputUrl, setInputUrl] = useState('');
   const [scannedResult, setScannedResult] = useState<ParsedUrlDetails | null>(null);
+  const [impersonationState, setImpersonationState] = useState<BrandImpersonationAnalysis | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
   const [threatState, setThreatState] = useState<ThreatIntelligenceState>({ status: 'idle' });
+  const [threatIntelState, setThreatIntelState] = useState<ThreatIntelClientState>({ status: 'idle', data: null });
   const [reconState, setReconState] = useState<ReconClientState>({ status: 'idle', data: null });
   const [redirectState, setRedirectState] = useState<RedirectClientState>({ status: 'idle', data: null });
   const [incomingCandidate, setIncomingCandidate] = useState<DetectedCandidate | null>(null);
@@ -77,7 +82,9 @@ export default function App() {
 
       // Only add to history and query network services if URL format is valid
       if (details && details.isValid) {
-        const assessment = assessUrlRisk(details);
+        const impersonation = analyzeBrandImpersonation(details);
+        setImpersonationState(impersonation);
+        const assessment = assessUrlRisk(details, impersonation);
         const updatedHistory = addScanToHistory(details, assessment);
         setHistory(updatedHistory);
 
@@ -198,8 +205,45 @@ export default function App() {
               errorMessage: 'Unable to connect to redirect inspection service.',
             });
           });
+
+        // 4. Asynchronously query multi-source threat intelligence correlation in background
+        setThreatIntelState({ status: 'checking', data: null });
+        fetch('/api/threat-intel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({ url: details.normalizedUrl }),
+        })
+          .then(async (res) => {
+            if (scanId !== scanIdRef.current) return;
+            if (!res.ok) {
+              setThreatIntelState({
+                status: 'error',
+                data: null,
+                errorMessage: 'Multi-source threat intelligence is temporarily unavailable.',
+              });
+              return;
+            }
+
+            const intelData = await res.json();
+            if (scanId !== scanIdRef.current) return;
+            setThreatIntelState({
+              status: 'completed',
+              data: intelData,
+            });
+          })
+          .catch(() => {
+            if (scanId !== scanIdRef.current) return;
+            setThreatIntelState({
+              status: 'error',
+              data: null,
+              errorMessage: 'Unable to connect to threat intelligence correlation service.',
+            });
+          });
       } else {
+        setImpersonationState(null);
         setThreatState({ status: 'idle' });
+        setThreatIntelState({ status: 'idle', data: null });
         setReconState({ status: 'idle', data: null });
         setRedirectState({ status: 'idle', data: null });
       }
@@ -224,7 +268,9 @@ export default function App() {
     scanAbortRef.current = null;
     setInputUrl('');
     setScannedResult(null);
+    setImpersonationState(null);
     setThreatState({ status: 'idle' });
+    setThreatIntelState({ status: 'idle', data: null });
     setReconState({ status: 'idle', data: null });
     setRedirectState({ status: 'idle', data: null });
     setIsScanning(false);
@@ -276,6 +322,8 @@ export default function App() {
           threatState={threatState}
           reconState={reconState}
           redirectState={redirectState}
+          impersonationState={impersonationState}
+          threatIntelState={threatIntelState}
         />
 
         {/* FEATURE: Recent Scans Section (capped at 10 items, stored in localStorage, with Clear History) */}
