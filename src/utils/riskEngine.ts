@@ -1,4 +1,6 @@
 import { ParsedUrlDetails } from './urlParser';
+import { BrandImpersonationAnalysis } from '../types/brand';
+import { analyzeBrandImpersonation } from './lookalikeEngine';
 
 export type RiskLevel = 'Low' | 'Medium' | 'High';
 
@@ -82,10 +84,13 @@ export const SENSITIVE_QUERY_KEYS: readonly string[] = [
 ];
 
 /**
- * Assesses client-side risk for a parsed URL against 10 deterministic heuristic rules.
+ * Assesses client-side risk for a parsed URL against deterministic heuristic rules.
  * Does not make external network requests, use API keys, or claim absolute safety.
  */
-export function assessUrlRisk(parsed: ParsedUrlDetails | null): RiskAssessment {
+export function assessUrlRisk(
+  parsed: ParsedUrlDetails | null,
+  impersonation?: BrandImpersonationAnalysis | null
+): RiskAssessment {
   const disclaimer =
     'These results are heuristic indicators based on link structure, not definitive proof of malicious activity or absolute safety.';
 
@@ -258,6 +263,43 @@ export function assessUrlRisk(parsed: ParsedUrlDetails | null): RiskAssessment {
       explanation: `Specifies non-standard port :${parsed.explicitPort} instead of default ${standardPort}. ${portNote}`,
       evidence: `Port :${parsed.explicitPort}`,
     });
+  }
+
+  // Rule 11: Brand Impersonation & Lookalike Domains (+15 to +25 pts)
+  const brandAnalysis =
+    impersonation !== undefined ? impersonation : analyzeBrandImpersonation(parsed);
+  if (brandAnalysis && !brandAnalysis.isLegitimateOfficial) {
+    if (brandAnalysis.status === 'Possible Brand Impersonation') {
+      indicators.push({
+        id: 'rule-brand-impersonation',
+        ruleNumber: 11,
+        name: 'Possible Brand Impersonation',
+        points: 25,
+        explanation: `Potential lookalike impersonation of ${brandAnalysis.suspectedBrand || 'brand'} (official domain: ${brandAnalysis.officialDomain || ''}). ${brandAnalysis.reasons[0] || ''}`,
+        evidence: `${brandAnalysis.suspectedBrand || 'Brand'}: ${brandAnalysis.observedDomain}`,
+      });
+    } else if (brandAnalysis.status === 'Unicode Homograph Detected') {
+      // If rule-punycode (+25) is already triggered, add +10 to reflect targeted brand attack without double-counting
+      // If rule-punycode was not triggered, add +25
+      const points = parsed.hasPunycode ? 10 : 25;
+      indicators.push({
+        id: 'rule-brand-impersonation',
+        ruleNumber: 11,
+        name: 'Unicode Homograph Brand Spoofing',
+        points,
+        explanation: `Deceptive Unicode homoglyph characters detected. ${brandAnalysis.reasons[0] || ''}`,
+        evidence: `${brandAnalysis.suspectedBrand ? brandAnalysis.suspectedBrand + ': ' : ''}${brandAnalysis.observedDomain}`,
+      });
+    } else if (brandAnalysis.status === 'Potential Lookalike') {
+      indicators.push({
+        id: 'rule-brand-impersonation',
+        ruleNumber: 11,
+        name: 'Potential Brand Lookalike Domain',
+        points: 15,
+        explanation: `Minor spelling divergence from ${brandAnalysis.suspectedBrand || 'brand'} (official domain: ${brandAnalysis.officialDomain || ''}). ${brandAnalysis.reasons[0] || ''}`,
+        evidence: `${brandAnalysis.suspectedBrand || 'Lookalike'}: ${brandAnalysis.observedDomain}`,
+      });
+    }
   }
 
   // Calculate total score capped strictly between 0 and 100

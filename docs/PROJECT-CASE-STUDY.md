@@ -155,10 +155,12 @@ The project uses request validation, timeouts, rate limiting, redirect-hop limit
 
 ## 6. Verification and Testing
 
-The latest project checkpoint recorded **251 passing automated tests across 13 test specifications**, along with successful TypeScript checking, linting, and production build. These are project-reported verification results; the current CI workflow status should be checked in GitHub Actions before relying on them as a fresh run.
+The latest project checkpoint recorded **292 passing automated tests across 15 test specifications**, along with successful TypeScript checking, linting, and production build. These are project-reported verification results; the current CI workflow status should be checked in GitHub Actions before relying on them as a fresh run.
 
 The test suite covers areas including:
 - URL parsing, normalization, and heuristic scoring
+- Brand impersonation, lookalike domains, and Unicode homograph detection
+- Multi-source threat intelligence correlation, consensus resolution, and provider timeout isolation
 - Browser-local scan history and sensitive-value redaction
 - API route behavior and threat-intelligence states
 - DNS and RDAP processing, timeouts, and response-size limits

@@ -4,14 +4,14 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-All 52 integration tests pass alongside all 199 unit and service tests, totaling **251 passed tests with 0 failures**.
+All 52 integration tests and 26 threat correlation tests pass alongside all 214 unit and service tests, totaling **292 passed tests with 0 failures**.
 
 ```
-Total Test Suites: 13
-Total Tests: 251
-Passed: 251
+Total Test Suites: 15
+Total Tests: 292
+Passed: 292
 Failed: 0
-Execution Time: ~8.8s
+Execution Time: ~8.6s
 TypeScript Check: 0 Errors (tsc --noEmit)
 Production Build: Clean (vite build)
 ```
@@ -23,6 +23,7 @@ Production Build: Clean (vite build)
 | Endpoint | Method | Primary Functionality | Security Safeguards Tested |
 | :--- | :--- | :--- | :--- |
 | `/api/threat-check` | `POST` | Google Safe Browsing v5 threat lookup | Key redaction in logs, generic client errors, URL length limit, scheme validation |
+| `/api/threat-intel` | `POST` | Multi-source threat intelligence correlation | Multi-provider consensus, URLhaus malware integration, provider timeout isolation, no-store cache |
 | `/api/recon` | `POST` | DNS reconnaissance & RFC 9224 RDAP lookup | Loopback/RFC 1918 blocking, DNS rebinding defense, NXDOMAIN handling, RDAP stream byte limits |
 | `/api/redirect-chain` | `POST` | Connection-pinned hop-by-hop HTTP redirect inspection | Private destination rejection (initial & intermediate hops), infinite loop detection, 5-hop cap |
 | `/api/screenshot` | `POST` | Ephemeral rendering preview via Microlink | Pre-flight DNS resolution, RFC 1918 block, image magic-byte verification (JPEG/PNG/WebP), 2MB stream limit |
@@ -152,8 +153,10 @@ src/server/screenshotService.test.ts - 15 tests (PASS)
 src/utils/warningEngine.test.ts      - 21 tests (PASS)
 src/server/vercelApi.test.ts         - 18 tests (PASS)
 src/server/apiIntegration.test.ts    - 52 tests (PASS)
+src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
+src/server/threatCorrelation.test.ts - 26 tests (PASS)
 ------------------------------------------------------
-Total Passed: 251 / 251 (100% Pass Rate)
+Total Passed: 292 / 292 (100% Pass Rate)
 Failures: 0
 Skipped: 0
 ```

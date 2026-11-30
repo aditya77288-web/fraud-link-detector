@@ -16,6 +16,9 @@ import {
   WarningSeverity,
   FindingConfidence,
 } from '../types/warning.js';
+import { BrandImpersonationAnalysis } from '../types/brand.js';
+import { analyzeBrandImpersonation } from './lookalikeEngine.js';
+import { ThreatCorrelationReport } from '../types/threatIntel.js';
 
 export const SCAM_AWARENESS_DISCLAIMER =
   'These evidence-based warnings are derived from observed link structure, domain reconnaissance, and available threat intelligence. They describe potential risk scenarios, not definitive legal proof of fraud. The absence of detected indicators does not guarantee safety.';
@@ -26,6 +29,8 @@ export interface WarningEngineInput {
   threatState?: ThreatIntelligenceState | null;
   reconState?: ReconClientState | null;
   redirectState?: RedirectClientState | null;
+  impersonationAnalysis?: BrandImpersonationAnalysis | null;
+  threatCorrelationReport?: ThreatCorrelationReport | null;
 }
 
 const SEVERITY_ORDER: Record<WarningSeverity, number> = {
@@ -51,6 +56,8 @@ export function generateScamAwarenessReport({
   threatState,
   reconState,
   redirectState,
+  impersonationAnalysis,
+  threatCorrelationReport,
 }: WarningEngineInput): ScamAwarenessReport {
   // 1. Handle missing or invalid URL safely
   if (!parsedUrl || !parsedUrl.isValid) {
@@ -66,27 +73,53 @@ export function generateScamAwarenessReport({
     };
   }
 
+  // Use provided impersonation analysis or compute locally
+  const impersonation =
+    impersonationAnalysis !== undefined
+      ? impersonationAnalysis
+      : analyzeBrandImpersonation(parsedUrl);
+
   // Use provided assessment or compute locally
-  const assessment = providedAssessment || assessUrlRisk(parsedUrl);
+  const assessment = providedAssessment || assessUrlRisk(parsedUrl, impersonation);
   const warnings: ScamAwarenessWarning[] = [];
 
   // =========================================================================
-  // CATEGORY D: Known Malicious Threat (External Safe Browsing Match)
+  // CATEGORY D: Known Malicious Threat (External Safe Browsing Match & Threat Feeds)
   // =========================================================================
-  const isConfirmedThreat = threatState?.status === 'threat_detected';
+  const isGoogleThreat = threatState?.status === 'threat_detected';
+  const hasCorrelationThreat = Boolean(
+    threatCorrelationReport && threatCorrelationReport.confirmedMaliciousCount > 0
+  );
+  const isConfirmedThreat = isGoogleThreat || hasCorrelationThreat;
+
   if (isConfirmedThreat) {
-    const threatTypes =
-      threatState?.threatTypes && threatState.threatTypes.length > 0
-        ? threatState.threatTypes
-        : ['THREAT_MATCH'];
+    let evidence: string[];
+    let explanation: string;
+
+    if (isGoogleThreat) {
+      const threatTypes =
+        threatState?.threatTypes && threatState.threatTypes.length > 0
+          ? threatState.threatTypes
+          : ['THREAT_MATCH'];
+      evidence = threatTypes.map((t) => `Cataloged threat category: ${t}`);
+      explanation = `Google Safe Browsing explicitly identifies this URL as an active threat (${threatTypes.join(', ')}). It matches verified threat intelligence databases of harmful destinations.`;
+    } else {
+      const detectedProviders =
+        threatCorrelationReport?.providers.filter((p) => p.status === 'threat_detected') || [];
+      evidence = detectedProviders.flatMap((p) =>
+        p.evidence.length > 0 ? p.evidence : [`${p.providerName}: confirmed malicious destination`]
+      );
+      explanation = `Multi-source threat intelligence verified this URL as an active threat (${threatCorrelationReport?.summary || ''}). It matches verified threat databases of harmful destinations.`;
+    }
+
     warnings.push({
       id: 'warn-known-threat',
       category: 'known_threat',
       severity: 'critical',
       confidence: 'confirmed',
       title: 'Confirmed Malicious Threat (External Intelligence)',
-      evidence: threatTypes.map((t) => `Cataloged threat category: ${t}`),
-      explanation: `Google Safe Browsing explicitly identifies this URL as an active threat (${threatTypes.join(', ')}). It matches verified threat intelligence databases of harmful destinations.`,
+      evidence,
+      explanation,
       potentialScamScenario:
         'Known distribution of malicious software (malware), deceptive social engineering portals, or credential harvesting exploits designed to compromise your device or steal financial/account data.',
       recommendedAction:
@@ -102,6 +135,20 @@ export function generateScamAwarenessReport({
 
   if (threatState?.threatTypes?.includes('SOCIAL_ENGINEERING')) {
     phishingEvidences.push('External intelligence flagged as SOCIAL_ENGINEERING (deceptive portal)');
+    isPhishingConfirmed = true;
+  }
+
+  if (
+    !isPhishingConfirmed &&
+    threatCorrelationReport?.providers?.some(
+      (p) =>
+        p.status === 'threat_detected' &&
+        p.threatTypes.some(
+          (t) => t.toLowerCase().includes('phish') || t.toLowerCase().includes('social')
+        )
+    )
+  ) {
+    phishingEvidences.push('Multi-source threat intelligence confirmed phishing / credential theft');
     isPhishingConfirmed = true;
   }
 
@@ -164,16 +211,37 @@ export function generateScamAwarenessReport({
     );
   }
 
+  // Brand impersonation and lookalike domain detection
+  const isImpersonationThreat =
+    impersonation &&
+    (impersonation.status === 'Possible Brand Impersonation' ||
+      impersonation.status === 'Unicode Homograph Detected');
+
+  const isLookalikeThreat =
+    impersonation && impersonation.status === 'Potential Lookalike';
+
+  if (isImpersonationThreat) {
+    phishingEvidences.push(
+      `Brand Impersonation / Homograph: Appears to mimic ${impersonation.suspectedBrand || 'targeted brand'} (official: ${impersonation.officialDomain || 'official domain'}). ${impersonation.reasons.join('; ')}`
+    );
+  } else if (isLookalikeThreat) {
+    phishingEvidences.push(
+      `Lookalike Domain Pattern: ${impersonation.reasons.join('; ')}`
+    );
+  }
+
   if (phishingEvidences.length > 0) {
     // Strong phishing evidence requires genuine deceptive authentication indicators:
     // 1. External threat intelligence confirmed social engineering / malware
     // 2. Embedded authority credentials before '@' (e.g. user@hostname)
-    // 3. Hostname-embedded brand/phishing keywords combined with deceptive structural elements
+    // 3. Brand impersonation or Unicode homograph attack targeting high-profile institutions
+    // 4. Hostname-embedded brand/phishing keywords combined with deceptive structural elements
     //    (Punycode, deep subdomains >= 2, or direct IP hostname)
     // Note: URL-wide structural score alone must NOT classify sensitive path keywords as high-risk phishing.
     const hasStrongPhishingEvidence =
       isPhishingConfirmed ||
       parsedUrl.hasAuthorityCredentials ||
+      Boolean(isImpersonationThreat) ||
       (matchedHostKeywords.length > 0 && (parsedUrl.isIpAddress || parsedUrl.hasPunycode || parsedUrl.subdomainCount >= 2));
 
     let severity: WarningSeverity;
@@ -191,12 +259,16 @@ export function generateScamAwarenessReport({
         : 'High-Risk Phishing or Credential Theft Indicators';
       explanation = isPhishingConfirmed
         ? 'External threat intelligence confirmed this link as a social engineering or phishing destination designed to harvest credentials or deceive users.'
+        : isImpersonationThreat
+        ? `The domain structure appears to imitate ${impersonation?.suspectedBrand || 'an established brand'} using deceptive lookalike techniques, confusable characters, or misleading subdomains. This is a primary tactic in credential harvesting.`
         : 'The URL combines high-risk structural anomalies (such as deceptive authority credentials or spoofed host elements) with authentication lures. This strongly indicates a potential credential harvesting scheme.';
-      potentialScamScenario =
-        'Attackers use deceptive authority structures, spoofed hostnames, or unverified portals to capture account passwords, two-factor authentication tokens, or payment details.';
-      recommendedAction =
-        'Do not submit credentials, PINs, or sensitive information. Verify the organization’s authentic domain independently before taking any action.';
-    } else if (isContextualPathOnly && matchedParams.length === 0) {
+      potentialScamScenario = isImpersonationThreat
+        ? `Attackers create deceptive domains that closely resemble ${impersonation?.suspectedBrand || 'trusted institutions'} to trick users into entering login credentials, account passwords, or financial payment details.`
+        : 'Attackers use deceptive authority structures, spoofed hostnames, or unverified portals to capture account passwords, two-factor authentication tokens, or payment details.';
+      recommendedAction = isImpersonationThreat && impersonation?.officialDomain
+        ? `Do not enter credentials or sensitive information. If you need to access ${impersonation.suspectedBrand}, navigate directly to the official domain: ${impersonation.officialDomain}.`
+        : 'Do not submit credentials, PINs, or sensitive information. Verify the organization’s authentic domain independently before taking any action.';
+    } else if (isContextualPathOnly && matchedParams.length === 0 && !isLookalikeThreat) {
       // Sensitive path keywords alone (e.g. /login, /verify, /banking, /wallet on standard domain or IP)
       severity = 'low';
       confidence = 'informational';
@@ -209,9 +281,10 @@ export function generateScamAwarenessReport({
       // Moderate indicators (e.g. matched parameters or moderate combinations)
       severity = 'medium';
       confidence = 'suspicious';
-      title = 'Potential Authentication or Credential Indicators';
-      explanation =
-        'The link structure contains markers commonly used in sign-in portals and token handling. While legitimate websites utilize these patterns, verify that the host domain matches the service you intend to access.';
+      title = isLookalikeThreat ? 'Potential Lookalike Domain Lure' : 'Potential Authentication or Credential Indicators';
+      explanation = isLookalikeThreat
+        ? `The domain structure contains lookalike characteristics (${impersonation?.reasons.join(', ')}). Verify that the host domain matches the service you intend to access.`
+        : 'The link structure contains markers commonly used in sign-in portals and token handling. While legitimate websites utilize these patterns, verify that the host domain matches the service you intend to access.';
       potentialScamScenario =
         'An attacker may direct users to a login or verification page on an unverified domain to capture account credentials or session tokens.';
       recommendedAction =
@@ -219,7 +292,9 @@ export function generateScamAwarenessReport({
     }
 
     warnings.push({
-      id: isContextualPathOnly && matchedParams.length === 0 ? 'warn-contextual-keywords' : 'warn-phishing-credentials',
+      id: isContextualPathOnly && matchedParams.length === 0 && !isLookalikeThreat
+        ? 'warn-contextual-keywords'
+        : 'warn-phishing-credentials',
       category: 'phishing_credential_theft',
       severity,
       confidence,
@@ -477,22 +552,29 @@ export function generateScamAwarenessReport({
   // =========================================================================
   // CATEGORY G: No Obvious Threats Detected
   // =========================================================================
-  const hasSubstantiveWarning = warnings.some(
-    (w) =>
-      w.category === 'known_threat' ||
-      w.category === 'phishing_credential_theft' ||
-      w.category === 'suspicious_redirect' ||
-      w.category === 'new_domain' ||
-      (w.category === 'suspicious_url_structure' && w.severity !== 'low')
-  );
+  const hasSubstantiveWarning =
+    warnings.some(
+      (w) =>
+        w.category === 'known_threat' ||
+        w.category === 'phishing_credential_theft' ||
+        w.category === 'suspicious_redirect' ||
+        w.category === 'new_domain' ||
+        (w.category === 'suspicious_url_structure' && w.severity !== 'low')
+    ) || Boolean(isImpersonationThreat || isLookalikeThreat);
 
   if (!hasSubstantiveWarning && assessment.score < 30) {
     const noThreatEvidences: string[] = [
-      'All 10 structural heuristic checks passed (0 high-risk points triggered)',
+      'All 11 structural heuristic checks passed (0 high-risk points triggered)',
       'Standard protocol and domain structure',
     ];
+    if (impersonation && impersonation.status === 'No Similarity Detected') {
+      noThreatEvidences.push('No brand impersonation or lookalike domain patterns detected');
+    }
     if (threatState?.status === 'clean') {
       noThreatEvidences.push('Google Safe Browsing returned no active threat records');
+    }
+    if (threatCorrelationReport?.assessment === 'No Known Threat Records') {
+      noThreatEvidences.push('Multi-source threat intelligence feeds returned no active threat records');
     }
 
     warnings.push({
