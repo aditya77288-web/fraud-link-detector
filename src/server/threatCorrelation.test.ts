@@ -482,8 +482,9 @@ test('Scenario 17: Invariant: Clean providers NEVER override confirmed malicious
 // SUITE 4: Concrete Provider Adapters Hermetic Tests
 // ============================================================================
 
-test('Scenario 18a: UrlhausProvider parses threat response correctly', async () => {
-  const mockFetch: typeof fetch = async () => {
+test('Scenario 18a: UrlhausProvider sends Auth-Key and parses threat response correctly', async () => {
+  const mockFetch: typeof fetch = async (_input, init) => {
+    assert.equal(new Headers(init?.headers).get('Auth-Key'), 'test-urlhaus-key');
     return new Response(
       JSON.stringify({
         query_status: 'ok',
@@ -734,4 +735,26 @@ test('Scenario 18h: PhishTank malformed response is unavailable, never clean', a
 
   assert.equal(result.status, 'unavailable');
   assert.equal(result.confidence, 0);
+});
+
+
+test('Scenario 18i: PhishTank API y/n string flags recognize verified phishing correctly', async () => {
+  const provider = new PhishtankProvider();
+  const result = await provider.checkUrl('https://verified.example/login', {
+    apiKey: 'test-phishtank-key',
+    fetchFn: async () => new Response(
+      JSON.stringify({
+        results: {
+          in_database: true,
+          valid: 'y',
+          verified: 'y',
+          phish_detail_page: 'https://phishtank.org/phish_detail.php?phish_id=789',
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ),
+  });
+
+  assert.equal(result.status, 'threat_detected');
+  assert.deepEqual(result.threatTypes, ['phishing']);
 });
