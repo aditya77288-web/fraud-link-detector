@@ -7,8 +7,8 @@ export class UrlhausProvider implements ThreatProvider {
   private static readonly ENDPOINT = 'https://urlhaus-api.abuse.ch/v1/url/';
 
   isConfigured(): boolean {
-    // URLhaus provides an open public threat query API
-    return true;
+    // URLhaus Community API requires an abuse.ch Auth-Key.
+    return Boolean(process.env.URLHAUS_API_KEY?.trim());
   }
 
   async checkUrl(url: string, options?: ProviderCheckOptions): Promise<NormalizedProviderResult> {
@@ -16,6 +16,20 @@ export class UrlhausProvider implements ThreatProvider {
     const evaluatedAt = new Date().toISOString();
     const fetchFn = options?.fetchFn ?? fetch;
     const timeoutMs = options?.timeoutMs ?? 4000;
+    const apiKey = options?.apiKey ?? process.env.URLHAUS_API_KEY;
+
+    if (!apiKey?.trim()) {
+      return {
+        providerId: this.id,
+        providerName: this.name,
+        status: 'unconfigured',
+        threatTypes: [],
+        confidence: 0,
+        evidence: ['URLhaus Auth-Key is not configured on this server.'],
+        evaluatedAt,
+        responseTimeMs: 0,
+      };
+    }
 
     try {
       const controller = new AbortController();
@@ -38,10 +52,7 @@ export class UrlhausProvider implements ThreatProvider {
         'Content-Type': 'application/x-www-form-urlencoded',
         Accept: 'application/json',
       };
-      const apiKey = options?.apiKey ?? process.env.URLHAUS_API_KEY;
-      if (apiKey?.trim()) {
-        headers['Auth-Key'] = apiKey.trim();
-      }
+      headers['Auth-Key'] = apiKey.trim();
 
       let response: Response;
       try {
@@ -71,23 +82,41 @@ export class UrlhausProvider implements ThreatProvider {
         };
       }
 
-      const json = await response.json() as {
-        query_status?: string;
+      const json: unknown = await response.json();
+      if (
+        !json ||
+        typeof json !== 'object' ||
+        typeof (json as { query_status?: unknown }).query_status !== 'string'
+      ) {
+        return {
+          providerId: this.id,
+          providerName: this.name,
+          status: 'unavailable',
+          threatTypes: [],
+          confidence: 0,
+          evidence: ['URLhaus returned an invalid response format.'],
+          evaluatedAt,
+          error: 'Invalid URLhaus response',
+          responseTimeMs,
+        };
+      }
+      const data = json as {
+        query_status: string;
         threat?: string;
         url_status?: string;
         urlhaus_reference?: string;
         tags?: string[];
       };
 
-      if (json.query_status === 'ok') {
-        const threatType = json.threat || 'malware_url';
+      if (data.query_status === 'ok') {
+        const threatType = data.threat || 'malware_url';
         const evidence: string[] = [
           `URLhaus (abuse.ch) verified this URL as an active malware distribution source (${threatType}).`,
-          `URL status in feed: ${json.url_status || 'online'}.`,
+          `URL status in feed: ${data.url_status || 'online'}.`,
         ];
 
-        if (Array.isArray(json.tags) && json.tags.length > 0) {
-          evidence.push(`Associated malware tags: ${json.tags.slice(0, 5).join(', ')}.`);
+        if (Array.isArray(data.tags) && data.tags.length > 0) {
+          evidence.push(`Associated malware tags: ${data.tags.slice(0, 5).join(', ')}.`);
         }
 
         return {
@@ -98,12 +127,12 @@ export class UrlhausProvider implements ThreatProvider {
           confidence: 95,
           evidence,
           evaluatedAt,
-          rawReference: json.urlhaus_reference,
+          rawReference: data.urlhaus_reference,
           responseTimeMs,
         };
       }
 
-      if (json.query_status === 'no_results') {
+      if (data.query_status === 'no_results') {
         return {
           providerId: this.id,
           providerName: this.name,
@@ -119,11 +148,12 @@ export class UrlhausProvider implements ThreatProvider {
       return {
         providerId: this.id,
         providerName: this.name,
-        status: 'clean',
+        status: 'unavailable',
         threatTypes: [],
-        confidence: 70,
-        evidence: [`URLhaus lookup reported status "${json.query_status}".`],
+        confidence: 0,
+        evidence: [`URLhaus returned an unrecognized query status "${data.query_status}".`],
         evaluatedAt,
+        error: `Unrecognized query status: ${data.query_status}`,
         responseTimeMs,
       };
     } catch (err: unknown) {
