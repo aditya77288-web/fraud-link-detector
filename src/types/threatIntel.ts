@@ -1,3 +1,5 @@
+import type { ReconResult } from './recon.js';
+
 export type ThreatProviderId =
   | 'google_safe_browsing'
   | 'urlhaus'
@@ -57,6 +59,8 @@ export interface ThreatCorrelationReport {
   unconfiguredCount: number;
   providers: NormalizedProviderResult[];
   infrastructureCorrelation: InfrastructureCorrelation;
+  /** Full DNS/RDAP result used to build infrastructureCorrelation. */
+  reconData?: ReconResult | null;
   evaluatedAt: string;
   disclaimer: string;
 }
