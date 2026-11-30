@@ -136,40 +136,8 @@ export default function App() {
             });
           });
 
-        // 2. Asynchronously check DNS reconnaissance & RDAP in background (non-blocking)
+        // Reconnaissance is returned by /api/threat-intel to avoid duplicate DNS/RDAP lookups.
         setReconState({ status: 'checking', data: null });
-        fetch('/api/recon', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({ url: details.normalizedUrl }),
-        })
-          .then(async (res) => {
-            if (scanId !== scanIdRef.current) return;
-            if (!res.ok) {
-              setReconState({
-                status: 'error',
-                data: null,
-                errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.',
-              });
-              return;
-            }
-
-            const reconData = await res.json();
-            if (scanId !== scanIdRef.current) return;
-            setReconState({
-              status: 'completed',
-              data: reconData,
-            });
-          })
-          .catch(() => {
-            if (scanId !== scanIdRef.current) return;
-            setReconState({
-              status: 'error',
-              data: null,
-              errorMessage: 'Unable to connect to reconnaissance service.',
-            });
-          });
 
         // 3. Asynchronously inspect redirect chain in background (non-blocking)
         setRedirectState({ status: 'checking', data: null });
@@ -217,6 +185,7 @@ export default function App() {
           .then(async (res) => {
             if (scanId !== scanIdRef.current) return;
             if (!res.ok) {
+              setReconState({ status: 'error', data: null, errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.' });
               setThreatIntelState({
                 status: 'error',
                 data: null,
@@ -227,6 +196,11 @@ export default function App() {
 
             const intelData = await res.json();
             if (scanId !== scanIdRef.current) return;
+            if (intelData.reconData) {
+              setReconState({ status: 'completed', data: intelData.reconData });
+            } else {
+              setReconState({ status: 'error', data: null, errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.' });
+            }
             setThreatIntelState({
               status: 'completed',
               data: intelData,
@@ -234,6 +208,7 @@ export default function App() {
           })
           .catch(() => {
             if (scanId !== scanIdRef.current) return;
+            setReconState({ status: 'error', data: null, errorMessage: 'Unable to connect to reconnaissance service.' });
             setThreatIntelState({
               status: 'error',
               data: null,

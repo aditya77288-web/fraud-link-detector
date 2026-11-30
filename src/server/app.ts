@@ -192,12 +192,22 @@ export function createApiRouter(options?: ApiRouterOptions): express.Router {
           return;
         }
 
+        const parsed = new URL(validation.sanitizedUrl);
+        // Start DNS/RDAP reconnaissance before provider checks so both run concurrently.
+        // The promise is shared with the response; the browser no longer needs a second /recon request.
+        const reconPromise = performFullRecon(
+          parsed.hostname,
+          options?.reconResolver,
+          options?.reconFetch
+        ).catch(() => null);
+
         const report = await correlateThreatIntelligence(validation.sanitizedUrl, {
           providers: options?.threatIntelProviders,
           fetchFn: options?.threatIntelFetch,
+          reconDataPromise: reconPromise,
         });
 
-        res.status(200).json(report);
+        res.status(200).json({ ...report, reconData: await reconPromise });
       } catch (err) {
         next(err);
       }

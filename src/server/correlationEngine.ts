@@ -11,6 +11,8 @@ export interface CorrelateThreatOptions {
   providers?: ThreatProvider[];
   fetchFn?: typeof fetch;
   reconData?: ReconResult | null;
+  /** Allows reconnaissance to run concurrently with provider checks. */
+  reconDataPromise?: Promise<ReconResult | null>;
   timeoutMs?: number;
   apiKeyOverrides?: Record<string, string>;
 }
@@ -249,9 +251,12 @@ export async function correlateThreatIntelligence(
   }
 
   // 4. Build infrastructure correlation
+  const reconData = options?.reconData ?? (options?.reconDataPromise
+    ? await options.reconDataPromise.catch(() => null)
+    : null);
   const infrastructureCorrelation = buildInfrastructureCorrelation(
     hostname,
-    options?.reconData
+    reconData
   );
 
   return {
