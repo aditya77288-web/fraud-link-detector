@@ -58,6 +58,16 @@ test('redactSensitiveUrl redacts opaque ticket, nonce, verification, and magic-l
   assert.ok(redacted.includes('campaign=spring'), 'Non-sensitive parameters should be preserved');
 });
 
+test('redactSensitiveUrl masks long URL-safe opaque tokens in generic query values and path segments', () => {
+  const opaqueToken = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-';
+  const url = `https://example.com/callback/${opaqueToken}?data=${opaqueToken}&state=oauth-state-value`;
+  const redacted = redactSensitiveUrl(url);
+
+  assert.ok(!redacted.includes(opaqueToken), 'Long opaque token must not remain in the URL');
+  assert.ok(!redacted.includes('oauth-state-value'), 'OAuth state value must be redacted');
+  assert.ok(redacted.includes('[REDACTED]') || redacted.includes('%5BREDACTED%5D'));
+});
+
 test('loadScanHistory redacts and persists secrets in entries created by older versions', () => {
   const storageKey = 'fraud_link_detector_history_v1';
   const legacySecret = 'legacy-ticket-secret-123';
