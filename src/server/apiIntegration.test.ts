@@ -1120,7 +1120,26 @@ test('POST /api/screenshot: Streaming byte limit aborts responses exceeding 2MB 
     const res = await postJson('/api/screenshot', { url: 'https://oversized-image.com' });
     assert.equal(res.status, 502);
     assert.equal(res.data.status, 'error');
-    assert.ok(res.data.error?.includes('maximum size limit'));
+    assert.ok(res.data.error?.includes('invalid or oversized image response'));
+  } finally {
+    mockScreenshotResolver = undefined;
+    mockScreenshotFetch = undefined;
+  }
+});
+
+test('POST /api/screenshot: Upstream exception details are not reflected in API response', async () => {
+  mockScreenshotResolver = async () => ['93.184.215.14'];
+  mockScreenshotFetch = async () => {
+    throw new Error('fetch failed for https://provider.example/?access_token=screenshot-secret-123');
+  };
+
+  try {
+    const res = await postJson('/api/screenshot', { url: 'https://example.com' });
+    assert.equal(res.status, 500);
+    assert.equal(res.data.status, 'error');
+    assert.equal(res.data.error, 'Screenshot capture failed. Provider details were omitted.');
+    assert.ok(!JSON.stringify(res.data).includes('screenshot-secret-123'));
+    assert.ok(!JSON.stringify(res.data).includes('provider.example'));
   } finally {
     mockScreenshotResolver = undefined;
     mockScreenshotFetch = undefined;
