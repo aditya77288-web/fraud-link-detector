@@ -286,7 +286,8 @@ The application uses different processing paths depending on which analysis feat
 |:---|:---|:---|
 | URL parsing and heuristic score | User's browser | No reputation request is required for this local step |
 | Scan history | User's browser storage | Sensitive URL values are redacted before persistence |
-| Google Safe Browsing | Express server | When configured, the submitted URL is sent to Google Safe Browsing |
+| Google Safe Browsing | Express server | When configured, the URL (with embedded username/password credentials removed) is sent to Google Safe Browsing; query values may remain |
+| URLhaus and PhishTank | Express server | When configured, the submitted URL is sent to each provider in its lookup request, including its path and query string |
 | DNS and RDAP reconnaissance | Express server | DNS queries and RDAP requests are made to resolve domain infrastructure and registration data |
 | Redirect inspection | Express server | The server makes bounded HTTP requests to the submitted host and redirect destinations |
 | Screenshot preview | External rendering provider | Only on explicit request; the target URL is sent to Microlink for rendering |
@@ -298,7 +299,9 @@ Important privacy and safety details:
 - The application does not automatically open the submitted URL in the user's browser.
 - API responses use `Cache-Control: no-store`.
 - Optional API keys must remain server-side and must never be committed.
-- A screenshot request is not local-only: the target URL is sent to the configured external screenshot provider. Review that provider's terms and privacy policy before enabling this feature in a deployment.
+- Reputation checks are not local-only. When configured, Google Safe Browsing, URLhaus, and PhishTank receive URL data for their respective lookups. Google Safe Browsing requests remove embedded username/password credentials, but query values are not universally redacted; URLhaus and PhishTank receive the submitted URL, including path and query data.
+- Screenshot capture is also external: the target URL is sent to Microlink only after the user explicitly requests a preview. Review each provider's terms and privacy policy before enabling or using these features.
+- Do not submit private password-reset links, invitation links, session URLs, or other URLs containing secrets. Local history redaction does not prevent URL data from being sent to enabled providers.
 
 ---
 
@@ -312,7 +315,7 @@ Fraud Link Detector integrates the official Google Safe Browsing Lookup API v5 (
 - **Strict HTTP Status Validation**: Validates `response.ok` before attempting body parsing. Non-200 responses are never parsed as clean records.
 - **Safe Response Parsing**: Handles missing `Content-Length`, chunked transfer encodings, and malformed non-object JSON payloads (e.g. primitives or nulls) by classifying them as `MALFORMED_JSON` or `UNEXPECTED_CONTENT_TYPE` and returning safe 502 unavailable status codes rather than false-negative clean classifications.
 - **Zero-Secret Diagnostic Classification**: Categorizes upstream errors in server logs (`API_NOT_ENABLED`, `API_KEY_INVALID`, `KEY_RESTRICTIONS`, `QUOTA_EXCEEDED`, `INVALID_ARGUMENT`, `PERMISSION_DENIED`, `MALFORMED_JSON`, `UNEXPECTED_CONTENT_TYPE`, `TIMEOUT`, `NETWORK_ERROR`) while strictly redacting API keys and target URLs (`key=[REDACTED]`, `[URL_REDACTED]`).
-- **Sanitization Before Upstream Transmission**: Embedded authority credentials (`https://user:password@target.com`) are stripped prior to query construction.
+- **Credential Handling Before Upstream Transmission**: Embedded authority credentials (`https://user:password@target.com`) are stripped before query construction. Sensitive query values are not universally removed because exact URL matching is required by reputation feeds; treat submitted URLs as data shared with the configured provider.
 
 ### 2. Environment Variable Configuration
 The Safe Browsing integration is strictly optional. When unconfigured, the application functions seamlessly in offline structural heuristic mode:
