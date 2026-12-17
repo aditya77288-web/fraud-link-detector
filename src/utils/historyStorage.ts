@@ -173,8 +173,13 @@ export function saveScanHistory(items: ScanHistoryItem[]): void {
   }
 
   try {
-    const capped = items.slice(0, MAX_HISTORY_ITEMS);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(capped));
+    const cappedAndSanitized = items
+      .slice(0, MAX_HISTORY_ITEMS)
+      .map((item) => ({
+        ...item,
+        displayUrl: redactSensitiveUrl(item.displayUrl),
+      }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cappedAndSanitized));
   } catch {
     // Gracefully handle storage quota or privacy mode exceptions
   }
