@@ -383,13 +383,13 @@ export async function captureWebsiteScreenshot(
       // B. Direct binary image returned by provider
       try {
         imageBuffer = await readLimitedBuffer(response, MAX_IMAGE_BUFFER_BYTES);
-      } catch (streamErr: unknown) {
+      } catch {
         clearTimeout(timeoutId);
         return {
           status: 502,
           body: {
             status: 'error',
-            error: (streamErr as Error).message || 'Rendered screenshot exceeds maximum allowed size (2MB).',
+            error: 'Screenshot provider returned an invalid or oversized image response.',
           },
         };
       }
