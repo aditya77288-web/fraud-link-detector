@@ -1,3 +1,30 @@
+import {
+  Globe,
+  Lock,
+  Unlock,
+  Terminal,
+  AlertCircle,
+  CheckCircle2,
+  Copy,
+  Check,
+  ShieldAlert,
+  ShieldCheck,
+  AlertTriangle,
+  Info,
+  Loader2,
+  Database,
+  Network,
+  Calendar,
+  Mail,
+  Server,
+  GitCommit,
+  CornerDownRight,
+  ChevronDown,
+  Fingerprint,
+  Radio,
+  ExternalLink,
+  Activity,
+} from 'lucide-react';
 import { useState } from 'react';
 import { ParsedUrlDetails } from '../utils/urlParser';
 import { assessUrlRisk, RiskAssessment } from '../utils/riskEngine';
