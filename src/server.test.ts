@@ -313,6 +313,33 @@ test('querySafeBrowsing: Mocked timeout error returns safe 504 without crashing'
   assert.ok(result.body.error?.includes('timed out'));
 });
 
+test('querySafeBrowsing: thrown transport errors do not expose request URLs or API keys in logs', async () => {
+  const secretUrl = 'https://safebrowsing.googleapis.com/v5/urls:search?key=secret-api-key-12345&urls=https%3A%2F%2Fprivate.example%2Freset%3Ftoken%3Dprivate-token-67890';
+  const mockFetch: typeof fetch = async () => {
+    throw new Error(`fetch failed for ${secretUrl}`);
+  };
+  const captured: string[] = [];
+  const originalError = console.error;
+  console.error = (...args: unknown[]) => captured.push(args.join(' '));
+
+  try {
+    const result = await querySafeBrowsing(
+      'https://private.example/reset?token=private-token-67890',
+      'secret-api-key-12345',
+      mockFetch
+    );
+    assert.equal(result.status, 502);
+    assert.equal(result.body.checked, false);
+    const logs = captured.join(' ');
+    assert.ok(!logs.includes('secret-api-key-12345'));
+    assert.ok(!logs.includes('private-token-67890'));
+    assert.ok(!logs.includes('private.example'));
+    assert.ok(logs.includes('NETWORK_ERROR'));
+  } finally {
+    console.error = originalError;
+  }
+});
+
 // 12. POST /api/recon Integration Tests
 test('POST /api/recon: Rejects empty or missing URL with HTTP 400', async () => {
   const response = await fetch(`${SERVER_BASE}/api/recon`, {
