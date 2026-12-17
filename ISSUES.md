@@ -4,7 +4,7 @@ Reviewed base: `main` at `2caee527f779ce60474a924d7c82666c3e3d1a57`
 Remediation branch: `fix/threat-provider-timeout-propagation` (draft PR #8)
 Review date: 2026-12-17
 
-This register separates source-confirmed findings from risks that require credentials, production configuration, or deployment access. The latest CI run is #118 on head `971d1a88e4acd58c5249902b767ee3cdba8237b9`: 308 tests passed, TypeScript check passed, and production build passed. Live third-party provider verification and deployment-specific security validation remain outstanding. Live third-party provider verification and deployment-specific security validation remain outstanding.
+This register separates source-confirmed findings from risks that require credentials, production configuration, or deployment access. The latest completed CI run is #118 on head `971d1a88e4acd58c5249902b767ee3cdba8237b9`: 308 tests passed, TypeScript check passed, and production build passed. The URLhaus offline-status wording correction adds one regression test and awaits CI. Live third-party provider verification and deployment-specific security validation remain outstanding. The URLhaus offline-status wording correction is awaiting CI verification.
 
 ## Confirmed findings
 
@@ -37,7 +37,7 @@ These items were not represented as confirmed defects without direct reproducibl
 
 | ID | Title | Category | Severity | Status | Affected files | Evidence | Impact | Recommended fix | Acceptance criteria |
 |---|---|---|---|---|---|---|---|---|---|
-| VER-002 | Historical test count and report claims need execution-based reconciliation | Documentation / verification | Low | Fixed and verified | `README.md`, `docs/API-TEST-REPORT.md` | The test suite defines 308 cases across 15 test specifications; run #118 passed all 308 tests with 0 failures. | Stale counts could mislead readers. | Keep documented totals synchronized with CI output. | The API test report states 308 tests; run #118 passed 308 with 0 failures. |
+| VER-002 | Historical test count and report claims need execution-based reconciliation | Documentation / verification | Low | Fixed and verified | `README.md`, `docs/API-TEST-REPORT.md` | The last CI-verified test suite contained 308 cases across 15 test specifications; run #118 passed all 308 tests with 0 failures. The new URLhaus regression test awaits verification. | Stale counts could mislead readers. | Keep documented totals synchronized with CI output. | The API test report is being updated to 309 expected tests; run #118 verified the preceding 308-test revision. |
 | TEST-001 | Live provider compatibility is not established by mocked tests | Testing gap | Informational | Needs Verification | `src/server/threatProviders/*`, `src/server/screenshotService.ts` | No live credentials or authorized external integration execution was available. | Provider response changes or quota behavior may go unnoticed. | Add opt-in controlled integration procedure; never claim live verification without running it. | Documented run with explicit credential/config preconditions and sanitized evidence. |
 | DET-001 | Detection accuracy is not established by unit-test count | Testing gap | Informational | Needs Verification | `src/utils/riskEngine.ts`, `src/utils/lookalikeEngine.ts` | No labeled evaluation dataset was inspected or run. | Scores could be misinterpreted as measured performance. | Create labeled validation set and report false-positive/negative metrics separately. | Reproducible evaluation with held-out data and documented limitations. |
 
@@ -50,7 +50,7 @@ Optional roadmap items from the supplied audit (report export, image sharing, fa
 - GitHub source inspection on `main` at `2caee527f779ce60474a924d7c82666c3e3d1a57`.
 - Fixed and regression-tested Safe Browsing timeout propagation and URLhaus/PhishTank response-body timeout handling on `fix/threat-provider-timeout-propagation`.
 - Fixed Microlink authenticated endpoint selection; official docs confirm `x-api-key` requests must use `pro.microlink.io`.
-- Updated API test report to include the SSRF regression coverage; run #118 confirms 308 tests across 15 test specifications.
+- Updated API test report for the URLhaus regression case; the expected total is 309 tests across 15 test specifications.
 - GitHub Actions run #118 passed on head `971d1a88e4acd58c5249902b767ee3cdba8237b9`: 308 tests, `npm run lint` (configured as `tsc --noEmit`), and `npm run build`.
 - No standalone ESLint command was run; the project script named `lint` only performs TypeScript checking.
 - Read the linked Vercel project's environment-variable metadata without decrypting secrets: `TRUST_PROXY=1` is set for production and preview; no Upstash Redis variables are configured. The active Vercel Firewall includes a shared 180 requests/minute rate-limit rule for `/api`.
