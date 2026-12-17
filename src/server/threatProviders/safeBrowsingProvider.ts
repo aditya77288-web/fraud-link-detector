@@ -16,7 +16,10 @@ export class SafeBrowsingProvider implements ThreatProvider {
     const apiKey = options?.apiKey ?? process.env.GOOGLE_SAFE_BROWSING_API_KEY;
 
     try {
-      const result = await querySafeBrowsing(url, apiKey, options?.fetchFn);
+      const result = await querySafeBrowsing(url, apiKey, options?.fetchFn, {
+        signal: options?.signal,
+        timeoutMs: options?.timeoutMs,
+      });
       const responseTimeMs = Date.now() - startTime;
 
       if (!result.body.configured || result.body.status === 'unconfigured') {
