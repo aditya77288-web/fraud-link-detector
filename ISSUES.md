@@ -4,7 +4,7 @@ Reviewed base: `main` at `2caee527f779ce60474a924d7c82666c3e3d1a57`
 Remediation branch: `fix/threat-provider-timeout-propagation` (draft PR #8)
 Review date: 2026-12-17
 
-This register separates source-confirmed findings from risks that require credentials, production configuration, or deployment access. The latest completed CI run is #146 on code head `6d9c9086f886132e7d201889956a73d9a3cfccd2`: 317 tests passed, TypeScript check passed, and production build passed. Live third-party provider verification and deployment-specific security validation remain outstanding.
+This register separates source-confirmed findings from risks that require credentials, production configuration, or deployment access. The latest completed CI run is #161 on PR head `f1416ebd08e520c541df7cd5873fc1259c7856be`: 318 tests passed, TypeScript check passed, and production build passed. A Vercel preview for application code commit `c032016edc007e4bfe246005c5a32134805bb34e` is READY; its homepage and `/api/health` returned HTTP 200 with the configured security headers. Live third-party provider verification and production rollout validation remain outstanding.
 
 ## Confirmed findings
 
