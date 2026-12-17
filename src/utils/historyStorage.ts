@@ -138,10 +138,21 @@ export function loadScanHistory(): ScanHistoryItem[] {
     const items = JSON.parse(raw);
     if (!Array.isArray(items)) return [];
 
-    // Validate structure of loaded items
-    return items
+    // Validate structure, redact legacy entries, and persist the sanitized migration.
+    const sanitizedItems = items
       .filter((item) => item && typeof item.displayUrl === 'string' && typeof item.score === 'number')
-      .slice(0, MAX_HISTORY_ITEMS);
+      .slice(0, MAX_HISTORY_ITEMS)
+      .map((item) => ({
+        ...item,
+        displayUrl: redactSensitiveUrl(item.displayUrl),
+      }));
+
+    const sanitizedRaw = JSON.stringify(sanitizedItems);
+    if (sanitizedRaw !== raw) {
+      localStorage.setItem(STORAGE_KEY, sanitizedRaw);
+    }
+
+    return sanitizedItems;
   } catch {
     return [];
   }
