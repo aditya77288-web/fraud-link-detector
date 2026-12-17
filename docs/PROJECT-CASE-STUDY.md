@@ -155,7 +155,7 @@ The project uses request validation, timeouts, rate limiting, redirect-hop limit
 
 ## 6. Verification and Testing
 
-The latest local audit run on 2026-12-17 passed **301 automated tests across 16 test specifications**, along with TypeScript checking and the production build. The package's `lint` command is an alias for TypeScript checking; no separate ESLint configuration is present. Provider tests use mocked responses, and live provider compatibility and detection accuracy were not measured.
+The latest local audit run on 2026-12-17 passed **305 automated tests across 17 test specifications**, along with TypeScript checking and the production build. The package's `lint` command is an alias for TypeScript checking; no separate ESLint configuration is present. Provider tests use mocked responses, and live provider compatibility and representative detection accuracy were not measured. A small synthetic fixture set is included for deterministic regression only.
 
 The test suite covers areas including:
 - URL parsing, normalization, and heuristic scoring

@@ -145,7 +145,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
 - [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
-- [x] **Automated Test Suite**: 301 automated unit and integration tests across 16 test specifications, including a rendered unavailable-state icon regression, provider timeout propagation, SSRF defenses, API contracts, and detection rules. A passing suite does not measure detection accuracy.
+- [x] **Automated Test Suite**: 305 automated unit and integration tests across 17 test specifications, including UI secret-redaction and screenshot DNS-pinning regressions, provider timeout propagation, SSRF defenses, API contracts, and a small synthetic detection corpus. These fixtures do not measure real-world detection accuracy.
 
 ### 2. Partially Implemented Features
 
@@ -204,9 +204,7 @@ To prevent memory exhaustion, slowloris attacks, or downloading malicious payloa
 
 ### Sensitive Data Sanitization & Redaction
 
-URLs analyzed in security contexts often contain sensitive credentials or authorization tokens. Fraud Link Detector implements automated sanitization:
-- Authority credentials (`https://user:password@domain.com`) are stripped before external queries and masked in UI displays.
-- Sensitive query parameters (`token`, `auth`, `key`, `api_key`, `access_token`, `secret`, `password`, `session`, `jwt`) and high-entropy hash values are redacted (`[REDACTED]`) before saving to browser history or transmitting in inspection results.
+URLs analyzed in security contexts often contain sensitive credentials or authorization tokens. Fraud Link Detector removes authority credentials before upstream requests and redacts recognized secret-like values in scan displays, copied URLs, redirect results, and local history. URL fragments are omitted from those displays and history. Redaction is heuristic and cannot identify every secret or personal value. When threat providers are configured, the submitted URL path and query are sent to those providers; an explicitly requested screenshot sends the original path and query to Microlink. Do not submit private links or access tokens if you do not want them shared with enabled services.
 
 ---
 
@@ -341,7 +339,7 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (301 tests at the latest verified run)
+# Execute the complete automated test suite (305 tests at the latest local run)
 npm test
 
 # Run backend API integration tests (including Safe Browsing and Threat Correlation)
@@ -622,7 +620,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Performs TypeScript type checking (`tsc --noEmit`).
-- `npm test`: Runs 301 automated unit and integration test cases across 16 test specifications at the latest verified run (`tsx --test ...`).
+- `npm test`: Runs 305 automated unit and integration test cases across 17 test specifications at the latest local run (`tsx --test ...`).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -692,10 +690,11 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The latest verified repository run on 2026-12-17 passed **301 test cases** across **16 dedicated test specifications**. CI runs the suite on pushes to `main` and pull requests; use the CI status badge above for later revisions:
+The latest local verification on 2026-12-17 passed **305 test cases** across **17 dedicated test specifications**. CI runs the suite on pushes to `main` and pull requests; use the CI status badge above for later revisions:
 - `src/components/ScanResultsSection.test.tsx`: Server-rendered unavailable brand-analysis state and icon regression.
 - `src/utils/urlParser.test.ts`: RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts`: Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
+- `src/utils/detectionEvaluation.test.ts`: Small hand-labelled synthetic fixture set; records threshold behavior but is not a representative or externally verified evaluation dataset.
 - `src/utils/historyStorage.test.ts`: Local storage persistence, LRU bounds, token and credential redaction.
 - `src/server.test.ts`: Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
 - `src/utils/threatStates.test.ts`: Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
@@ -703,7 +702,7 @@ The latest verified repository run on 2026-12-17 passed **301 test cases** acros
 - `src/server/redirectInspector.test.ts`: Multi-hop redirect limits, protocol downgrade alerts, SSRF defenses, loopback blocks, and connection pinning.
 - `src/utils/clipboardUrl.test.ts`: Safe user-triggered clipboard reading, permissions rejection handling, and embedded link extraction.
 - `src/utils/shareTarget.test.ts`: Android Web Share Target parameter parsing, candidate extraction, and query string cleanup.
-- `src/server/screenshotService.test.ts`: Remote visual preview, local pre-flight SSRF blocks, secondary URL validation, incremental streaming limits, and binary magic bytes validation.
+- `src/server/screenshotService.test.ts`: Remote visual preview, local pre-flight SSRF blocks, pinned image-fetch address, secondary URL validation, incremental streaming limits, and binary magic bytes validation.
 - `src/utils/warningEngine.test.ts`: Scam Awareness Warning Engine categories, contextual path-keyword classification, port 8080 wording, and regression verification for IP hosts with path keywords.
 - `src/server/vercelApi.test.ts`: Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/threat-intel`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
 - `src/server/apiIntegration.test.ts`: Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.

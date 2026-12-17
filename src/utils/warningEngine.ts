@@ -154,7 +154,7 @@ export function generateScamAwarenessReport({
 
   if (parsedUrl.hasAuthorityCredentials) {
     phishingEvidences.push(
-      `Authority contains credentials before '@' (${parsedUrl.username}@), while true host is "${parsedUrl.hostname}"`
+      `Authority contains embedded credentials (redacted), while true host is "${parsedUrl.hostname}"`
     );
   }
 

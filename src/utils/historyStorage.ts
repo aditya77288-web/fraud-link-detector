@@ -52,6 +52,9 @@ const SENSITIVE_PARAM_KEYS = new Set([
   'ssn',
   'wallet_key',
   'private_key',
+  'state',
+  'nonce',
+  'client_secret',
 ]);
 
 /**
@@ -113,6 +116,9 @@ export function redactSensitiveUrl(urlStr: string): string {
       parsed.search = newParams.toString();
     }
 
+    // URL fragments are not sent to the host, but commonly contain OAuth tokens,
+    // password-reset codes, or client-side session data. Omit them in displays/history.
+    parsed.hash = '';
     return parsed.href;
   } catch {
     // If not a standard URL, fallback to regex-based query masking

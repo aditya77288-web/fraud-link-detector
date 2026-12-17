@@ -136,14 +136,13 @@ export function assessUrlRisk(
   // Rule 3: URLs containing user credentials before the @ symbol in authority (+25 pts)
   // Strictly checks credentials in authority; does not flag @ in path or query
   if (parsed.hasAuthorityCredentials) {
-    const credInfo = parsed.username + (parsed.password ? `:${parsed.password}` : '');
     indicators.push({
       id: 'rule-credentials-at',
       ruleNumber: 3,
       name: 'User Credentials in URL Authority',
       points: 25,
-      explanation: `Contains user credentials embedded before the '@' in the URL authority. The actual destination host is "${parsed.hostname}", not the preceding text.`,
-      evidence: `${credInfo}@`,
+      explanation: `Contains user credentials embedded before the '@' in the URL authority. The actual destination host is "${parsed.hostname}", not the preceding text. Credential values are hidden.`,
+      evidence: 'Embedded authority credentials (redacted)',
     });
   }
 

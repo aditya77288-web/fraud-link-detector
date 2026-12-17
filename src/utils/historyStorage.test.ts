@@ -47,3 +47,14 @@ test('redactSensitiveUrl removes token-like path segments and values after sensi
   assert.ok(!redacted.includes('signature'));
   assert.ok(redacted.includes('[REDACTED]') || redacted.includes('%5BREDACTED%5D'));
 });
+
+test('redactSensitiveUrl omits OAuth state, nonce, client secrets, and fragments', () => {
+  const result = redactSensitiveUrl(
+    'https://example.com/callback?state=state-secret&nonce=nonce-secret&client_secret=client-secret#access_token=fragment-secret'
+  );
+  assert.ok(!result.includes('state-secret'));
+  assert.ok(!result.includes('nonce-secret'));
+  assert.ok(!result.includes('client-secret'));
+  assert.ok(!result.includes('fragment-secret'));
+  assert.ok(!result.includes('#'));
+});

@@ -340,7 +340,7 @@ export function ScanResultsSection({
                   The provided text does not appear to be a valid web URL. Please verify the URL structure or paste a complete web address.
                 </p>
                 <div className="mt-2 text-xs font-mono bg-slate-950/70 p-2 rounded text-slate-300 break-all">
-                  {scannedResult.rawInput}
+                  Input hidden for privacy. Please correct the URL format and try again.
                 </div>
               </div>
             </div>

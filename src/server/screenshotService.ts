@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { pinnedHttpsFetch } from './dnsRecon.js';
 import {
   isSpecialUseHostname,
   isSpecialUseIpv4,
@@ -17,6 +18,7 @@ export interface FetchFunction {
 }
 
 export type ScreenshotHostResolver = (hostname: string) => Promise<string[]>;
+export type PinnedScreenshotFetcher = typeof pinnedHttpsFetch;
 
 const defaultScreenshotHostResolver: ScreenshotHostResolver = async (hostname) => {
   const records = await lookup(hostname, { all: true, verbatim: true });
@@ -30,15 +32,17 @@ const DNS_LOOKUP_TIMEOUT_MS = 3000;
  * check only: Microlink performs the target render on its own infrastructure, so
  * this application cannot pin the provider's eventual target socket.
  */
-async function isPublicScreenshotHost(
+async function resolvePublicScreenshotAddresses(
   hostname: string,
   resolver: ScreenshotHostResolver
-): Promise<boolean> {
+): Promise<string[] | null> {
   const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (isSpecialUseHostname(normalized)) return false;
+  if (isSpecialUseHostname(normalized)) return null;
 
   if (isIP(normalized)) {
-    return !isSpecialUseIpv4(normalized) && !isSpecialUseIpv6(normalized);
+    return !isSpecialUseIpv4(normalized) && !isSpecialUseIpv6(normalized)
+      ? [normalized]
+      : null;
   }
 
   let timer: NodeJS.Timeout | undefined;
@@ -49,16 +53,24 @@ async function isPublicScreenshotHost(
         timer = setTimeout(() => reject(new Error('DNS lookup timed out')), DNS_LOOKUP_TIMEOUT_MS);
       }),
     ]);
-    return addresses.length > 0 && addresses.every((address) =>
+    const safe = addresses.length > 0 && addresses.every((address) =>
       isIP(address) !== 0 &&
       !isSpecialUseIpv4(address) &&
       !isSpecialUseIpv6(address)
     );
+    return safe ? addresses : null;
   } catch {
-    return false;
+    return null;
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+async function isPublicScreenshotHost(
+  hostname: string,
+  resolver: ScreenshotHostResolver
+): Promise<boolean> {
+  return (await resolvePublicScreenshotAddresses(hostname, resolver)) !== null;
 }
 
 /**
@@ -177,7 +189,8 @@ export async function captureWebsiteScreenshot(
   rawUrl: string,
   apiKey?: string,
   fetchFn: FetchFunction = fetch,
-  hostResolver: ScreenshotHostResolver = defaultScreenshotHostResolver
+  hostResolver: ScreenshotHostResolver = defaultScreenshotHostResolver,
+  pinnedImageFetcher: PinnedScreenshotFetcher = pinnedHttpsFetch
 ): Promise<{ status: number; body: ScreenshotResult }> {
   // 1. URL format & scheme validation (strictly http or https)
   const validation = validateThreatCheckUrl(rawUrl);
@@ -330,11 +343,12 @@ export async function captureWebsiteScreenshot(
       }
 
       const imgHost = parsedImgUrl.hostname.toLowerCase();
+      const imageAddresses = await resolvePublicScreenshotAddresses(imgHost, hostResolver);
       if (
         isSpecialUseHostname(imgHost) ||
         isSpecialUseIpv4(imgHost) ||
         isSpecialUseIpv6(imgHost) ||
-        !(await isPublicScreenshotHost(imgHost, hostResolver))
+        !imageAddresses
       ) {
         clearTimeout(timeoutId);
         return {
@@ -348,10 +362,16 @@ export async function captureWebsiteScreenshot(
 
       // Do not follow provider-controlled redirects: the redirect destination
       // would otherwise bypass the hostname and DNS checks above.
-      const imgRes = await fetchFn(imageUrl, {
-        signal: controller.signal,
-        redirect: 'error',
-      });
+      const imgRes = fetchFn === fetch || pinnedImageFetcher !== pinnedHttpsFetch
+        ? await pinnedImageFetcher(parsedImgUrl, imageAddresses[0], {
+            signal: controller.signal,
+            timeoutMs: SCREENSHOT_TIMEOUT_MS,
+            headers: { Accept: 'image/jpeg,image/png,image/webp' },
+          })
+        : await fetchFn(imageUrl, {
+            signal: controller.signal,
+            redirect: 'error',
+          });
 
       if (!imgRes.ok) {
         clearTimeout(timeoutId);
