@@ -60,6 +60,16 @@ test('Vercel Config: vercel.json contains valid Vite build settings and non-dest
   );
   assert.ok(spaRewrite, 'Must contain SPA fallback rewrite protecting API paths');
   assert.equal(spaRewrite.destination, '/index.html', 'SPA fallback must point to /index.html');
+
+  const globalHeaders = content.headers?.find(
+    (entry: { source: string; headers: Array<{ key: string; value: string }> }) => entry.source === '/(.*)'
+  );
+  assert.ok(globalHeaders, 'Static and API paths must receive global security headers');
+  const headerMap = new Map(globalHeaders.headers.map((header: { key: string; value: string }) => [header.key.toLowerCase(), header.value]));
+  assert.equal(headerMap.get('x-content-type-options'), 'nosniff');
+  assert.equal(headerMap.get('x-frame-options'), 'SAMEORIGIN');
+  assert.equal(headerMap.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(headerMap.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
 });
 
 test('Endpoint 0: GET /api returns 200 with service index and endpoints list', async () => {
@@ -93,6 +103,8 @@ test('Endpoint 1: GET /api/health returns 200 with status ok and security header
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(res.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
+  assert.equal(res.headers.get('x-powered-by'), null);
 
   const data = await res.json();
   assert.equal(data.status, 'ok');
@@ -206,6 +218,34 @@ test('Defensive Fallback: Recovers subpath when upstream proxy collapsed URL to 
   assert.equal(res.headers.get('cache-control'), 'no-store');
   const data = await res.json();
   assert.equal(data.status, 'ok');
+});
+
+test('CORS: API does not grant cross-origin access to untrusted origins', async () => {
+  const response = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: 'https://untrusted.example' },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), null);
+
+  const preflight = await fetch(`${baseUrl}/api/threat-check`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://untrusted.example',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+  });
+  assert.equal(preflight.headers.get('access-control-allow-origin'), null);
+});
+
+test('Method restrictions: unsupported methods do not execute API endpoints', async () => {
+  const response = await fetch(`${baseUrl}/api/threat-check`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: 'https://example.com' }),
+  });
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 
 test('Security & Headers: 404 on unmapped API path retains security headers and no-store', async () => {

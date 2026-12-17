@@ -73,6 +73,22 @@ test('Scenario 1: Clean URL across all providers produces No Known Threat Record
   assert.equal(report.disclaimer, THREAT_INTEL_DISCLAIMER);
 });
 
+test('Correlation engine omits raw provider exception details from report fields', async () => {
+  const secret = 'https://provider.example/check?api_key=provider-secret-456';
+  const failingProvider = createMockProvider('failing', 'Failing Provider', async () => {
+    throw new Error(secret);
+  });
+
+  const report = await correlateThreatIntelligence('https://example.com', {
+    providers: [failingProvider],
+  });
+
+  assert.equal(report.providers[0].status, 'unavailable');
+  assert.equal(report.providers[0].error, 'Provider request failed. Technical details were omitted.');
+  assert.ok(!JSON.stringify(report.providers[0]).includes('provider-secret-456'));
+  assert.ok(!JSON.stringify(report.providers[0]).includes('provider.example'));
+});
+
 test('Scenario 2: Single authoritative provider detects threat produces High-Risk Intelligence Match', async () => {
   const mockUrlhaus = createMockProvider('urlhaus', 'URLhaus (abuse.ch)', {
     status: 'threat_detected',
@@ -199,7 +215,7 @@ test('Scenario 6: Provider network/HTTP failure is handled gracefully as unavail
   assert.equal(report.assessment, 'Partially Available');
   const failingResult = report.providers.find((p) => p.providerId === 'failing_provider');
   assert.equal(failingResult?.status, 'unavailable');
-  assert.ok(failingResult?.error?.includes('ECONNREFUSED'));
+  assert.equal(failingResult?.error, 'Provider request failed. Technical details were omitted.');
 });
 
 test('Scenario 7: Unconfigured provider is excluded from active score calculations', async () => {
@@ -511,6 +527,41 @@ test('Scenario 18a: UrlhausProvider sends Auth-Key and parses threat response co
   assert.ok(result.evidence.some((e) => e.includes('exe, trojan')));
 });
 
+test('UrlhausProvider omits raw transport exception details', async () => {
+  const provider = new UrlhausProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: async () => {
+      throw new Error('request failed https://urlhaus.example/?token=urlhaus-secret-789');
+    },
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.error, 'URLhaus request failed. Technical details were omitted.');
+  assert.ok(!JSON.stringify(result).includes('urlhaus-secret-789'));
+  assert.ok(!JSON.stringify(result).includes('urlhaus.example'));
+});
+
+test('UrlhausProvider does not describe an offline feed indicator as currently active', async () => {
+  const provider = new UrlhausProvider();
+  const result = await provider.checkUrl('https://offline-malware.example/payload', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: async () => new Response(
+      JSON.stringify({
+        query_status: 'ok',
+        threat: 'malware_download',
+        url_status: 'offline',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    ),
+  });
+
+  assert.equal(result.status, 'threat_detected');
+  assert.ok(result.evidence.some((item) => item.includes('URL status in feed: offline')));
+  assert.ok(result.evidence.some((item) => item.includes('does not establish') && item.includes('currently serving malware')));
+  assert.ok(result.evidence.every((item) => !item.includes('active malware distribution source')));
+});
+
 test('Scenario 18b: UrlhausProvider parses clean no_results correctly', async () => {
   const mockFetch: typeof fetch = async () => {
     return new Response(
@@ -572,6 +623,96 @@ test('Scenario 18e: SafeBrowsingProvider returns unconfigured when key is missin
 
   assert.equal(result.status, 'unconfigured');
   assert.equal(result.confidence, 0);
+});
+
+test('Scenario 18f: SafeBrowsingProvider enforces the caller timeout for the complete request', async () => {
+  const provider = new SafeBrowsingProvider();
+  let observedSignal: AbortSignal | undefined;
+
+  const result = await provider.checkUrl('https://example.com/slow-check', {
+    apiKey: 'test-safe-browsing-key',
+    timeoutMs: 10,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal;
+      assert.ok(signal, 'Safe Browsing fetch must receive an abort signal');
+      observedSignal = signal;
+
+      return await new Promise<Response>((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+  });
+
+  assert.equal(observedSignal?.aborted, true);
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error ?? '', /timed out/i);
+  assert.equal(result.confidence, 0);
+});
+
+test('UrlhausProvider keeps its timeout active while parsing the response body', async () => {
+  const provider = new UrlhausProvider();
+  let observedSignal: AbortSignal | undefined;
+
+  const result = await provider.checkUrl('https://example.com/slow-urlhaus-body', {
+    apiKey: 'test-urlhaus-key',
+    timeoutMs: 10,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal;
+      assert.ok(signal, 'URLhaus fetch must receive an abort signal');
+      observedSignal = signal;
+      const response = new Response('{}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      response.json = async () => await new Promise<unknown>((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+      return response;
+    },
+  });
+
+  assert.equal(observedSignal?.aborted, true);
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error ?? '', /timed out/i);
+});
+
+test('PhishtankProvider keeps its timeout active while parsing the response body', async () => {
+  const provider = new PhishtankProvider();
+  let observedSignal: AbortSignal | undefined;
+
+  const result = await provider.checkUrl('https://example.com/slow-phishtank-body', {
+    apiKey: 'test-phishtank-key',
+    timeoutMs: 10,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal;
+      assert.ok(signal, 'PhishTank fetch must receive an abort signal');
+      observedSignal = signal;
+      const response = new Response('{}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      response.json = async () => await new Promise<unknown>((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+      return response;
+    },
+  });
+
+  assert.equal(observedSignal?.aborted, true);
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error ?? '', /timed out/i);
 });
 
 // ============================================================================

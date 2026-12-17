@@ -52,6 +52,14 @@ const SENSITIVE_PARAM_KEYS = new Set([
   'ssn',
   'wallet_key',
   'private_key',
+  'ticket',
+  'nonce',
+  'verification',
+  'magic',
+  'state',
+  'samlrequest',
+  'samlresponse',
+  'assertion',
 ]);
 
 /**
@@ -77,9 +85,7 @@ export function redactSensitiveUrl(urlStr: string): string {
       try { decodedSegment = decodeURIComponent(decodedSegment); } catch {}
       let previousSegment = pathSegments[index - 1].toLowerCase();
       try { previousSegment = decodeURIComponent(previousSegment).toLowerCase(); } catch {}
-      const looksLikeToken =
-        decodedSegment.length >= 24 && /^[a-zA-Z0-9_-]+$/.test(decodedSegment) &&
-        /[a-zA-Z]/.test(decodedSegment) && /[0-9]/.test(decodedSegment);
+      const looksLikeToken = decodedSegment.length >= 24 && /^[a-zA-Z0-9_-]+$/.test(decodedSegment);
       const isJwt = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(decodedSegment);
       if (SENSITIVE_PATH_MARKERS.has(previousSegment) || looksLikeToken || isJwt) {
         pathSegments[index] = '[REDACTED]';
@@ -97,9 +103,9 @@ export function redactSensitiveUrl(urlStr: string): string {
         SENSITIVE_PARAM_KEYS.has(lowerKey) ||
         Array.from(SENSITIVE_PARAM_KEYS).some((sensitive) => lowerKey.includes(sensitive));
 
-      // Also check if value looks like a long hex/jwt token (> 32 chars of alphanumeric/dots)
+      // Also redact long opaque URL-safe values, JWTs, and hex tokens.
       const isLikelyTokenValue =
-        val.length >= 32 && (/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(val) || /^[a-fA-F0-9]{32,}$/.test(val));
+        val.length >= 32 && (/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(val) || /^[a-zA-Z0-9_-]+$/.test(val));
 
       if (isSensitiveKey || isLikelyTokenValue) {
         newParams.append(key, '[REDACTED]');
@@ -116,7 +122,7 @@ export function redactSensitiveUrl(urlStr: string): string {
     return parsed.href;
   } catch {
     // If not a standard URL, fallback to regex-based query masking
-    return urlStr.replace(/([?&](?:token|pass|auth|key|secret|code|sig|jwt)=)[^&#]*/gi, '$1[REDACTED]');
+    return urlStr.replace(/([?&](?:token|pass|auth|key|secret|code|sig|jwt|ticket|nonce|verification|magic|state|samlrequest|samlresponse|assertion)=)[^&#]*/gi, '$1[REDACTED]');
   }
 }
 
@@ -134,10 +140,25 @@ export function loadScanHistory(): ScanHistoryItem[] {
     const items = JSON.parse(raw);
     if (!Array.isArray(items)) return [];
 
-    // Validate structure of loaded items
-    return items
+    // Validate structure, redact legacy entries, and persist the sanitized migration.
+    const sanitizedItems = items
       .filter((item) => item && typeof item.displayUrl === 'string' && typeof item.score === 'number')
-      .slice(0, MAX_HISTORY_ITEMS);
+      .slice(0, MAX_HISTORY_ITEMS)
+      .map((item) => ({
+        ...item,
+        displayUrl: redactSensitiveUrl(item.displayUrl),
+      }));
+
+    const sanitizedRaw = JSON.stringify(sanitizedItems);
+    if (sanitizedRaw !== raw) {
+      try {
+        localStorage.setItem(STORAGE_KEY, sanitizedRaw);
+      } catch {
+        // Return sanitized entries even if the browser refuses the migration write.
+      }
+    }
+
+    return sanitizedItems;
   } catch {
     return [];
   }
@@ -152,8 +173,13 @@ export function saveScanHistory(items: ScanHistoryItem[]): void {
   }
 
   try {
-    const capped = items.slice(0, MAX_HISTORY_ITEMS);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(capped));
+    const cappedAndSanitized = items
+      .slice(0, MAX_HISTORY_ITEMS)
+      .map((item) => ({
+        ...item,
+        displayUrl: redactSensitiveUrl(item.displayUrl),
+      }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(cappedAndSanitized));
   } catch {
     // Gracefully handle storage quota or privacy mode exceptions
   }

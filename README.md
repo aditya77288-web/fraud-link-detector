@@ -145,7 +145,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
 - [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
-- [x] **Automated Test Suite**: 292 automated unit and integration tests across 15 test suites covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
+- [x] **Automated Test Suite**: 305 automated unit and integration tests across 15 test suites covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
 
 ### 2. Partially Implemented Features
 
@@ -286,7 +286,8 @@ The application uses different processing paths depending on which analysis feat
 |:---|:---|:---|
 | URL parsing and heuristic score | User's browser | No reputation request is required for this local step |
 | Scan history | User's browser storage | Sensitive URL values are redacted before persistence |
-| Google Safe Browsing | Express server | When configured, the submitted URL is sent to Google Safe Browsing |
+| Google Safe Browsing | Express server | When configured, the URL (with embedded username/password credentials removed) is sent to Google Safe Browsing; query values may remain |
+| URLhaus and PhishTank | Express server | When configured, the submitted URL is sent to each provider in its lookup request, including its path and query string |
 | DNS and RDAP reconnaissance | Express server | DNS queries and RDAP requests are made to resolve domain infrastructure and registration data |
 | Redirect inspection | Express server | The server makes bounded HTTP requests to the submitted host and redirect destinations |
 | Screenshot preview | External rendering provider | Only on explicit request; the target URL is sent to Microlink for rendering |
@@ -298,7 +299,9 @@ Important privacy and safety details:
 - The application does not automatically open the submitted URL in the user's browser.
 - API responses use `Cache-Control: no-store`.
 - Optional API keys must remain server-side and must never be committed.
-- A screenshot request is not local-only: the target URL is sent to the configured external screenshot provider. Review that provider's terms and privacy policy before enabling this feature in a deployment.
+- Reputation checks are not local-only. When configured, Google Safe Browsing, URLhaus, and PhishTank receive URL data for their respective lookups. Google Safe Browsing requests remove embedded username/password credentials, but query values are not universally redacted; URLhaus and PhishTank receive the submitted URL, including path and query data.
+- Screenshot capture is also external: the target URL is sent to Microlink only after the user explicitly requests a preview. Review each provider's terms and privacy policy before enabling or using these features.
+- Do not submit private password-reset links, invitation links, session URLs, or other URLs containing secrets. Local history redaction does not prevent URL data from being sent to enabled providers.
 
 ---
 
@@ -312,7 +315,7 @@ Fraud Link Detector integrates the official Google Safe Browsing Lookup API v5 (
 - **Strict HTTP Status Validation**: Validates `response.ok` before attempting body parsing. Non-200 responses are never parsed as clean records.
 - **Safe Response Parsing**: Handles missing `Content-Length`, chunked transfer encodings, and malformed non-object JSON payloads (e.g. primitives or nulls) by classifying them as `MALFORMED_JSON` or `UNEXPECTED_CONTENT_TYPE` and returning safe 502 unavailable status codes rather than false-negative clean classifications.
 - **Zero-Secret Diagnostic Classification**: Categorizes upstream errors in server logs (`API_NOT_ENABLED`, `API_KEY_INVALID`, `KEY_RESTRICTIONS`, `QUOTA_EXCEEDED`, `INVALID_ARGUMENT`, `PERMISSION_DENIED`, `MALFORMED_JSON`, `UNEXPECTED_CONTENT_TYPE`, `TIMEOUT`, `NETWORK_ERROR`) while strictly redacting API keys and target URLs (`key=[REDACTED]`, `[URL_REDACTED]`).
-- **Sanitization Before Upstream Transmission**: Embedded authority credentials (`https://user:password@target.com`) are stripped prior to query construction.
+- **Credential Handling Before Upstream Transmission**: Embedded authority credentials (`https://user:password@target.com`) are stripped before query construction. Sensitive query values are not universally removed because exact URL matching is required by reputation feeds; treat submitted URLs as data shared with the configured provider.
 
 ### 2. Environment Variable Configuration
 The Safe Browsing integration is strictly optional. When unconfigured, the application functions seamlessly in offline structural heuristic mode:
@@ -341,7 +344,7 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (all 292 tests)
+# Execute the complete automated test suite (all 317 tests)
 npm test
 
 # Run backend API integration tests (including Safe Browsing and Threat Correlation)
@@ -622,7 +625,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Performs TypeScript type checking (`tsc --noEmit`).
-- `npm test`: Runs all 292 automated unit and integration test cases across 15 test specifications (`tsx --test ...`).
+- `npm test`: Runs all 317 automated unit and integration test cases across 15 test specifications (`tsx --test ...`).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -630,6 +633,12 @@ npm run start
 ## Vercel Serverless Deployment
 
 Fraud Link Detector is fully compatible with Vercel's Node.js Serverless architecture while preserving standalone Express execution for local development and traditional container environments.
+
+### API access and browser-origin policy
+
+The analysis API is intentionally public and does not currently require user accounts, session cookies, or client API keys. The browser application calls it on the same origin. The server does not emit `Access-Control-Allow-Origin`, so cross-origin browser JavaScript is not granted CORS access by default. This is a browser policy, not authentication: non-browser clients can still call public endpoints. Rate limits and the Vercel edge firewall are abuse controls, not identity checks. Do not deploy this API as a private or tenant-isolated service without adding an appropriate authentication and authorization layer.
+
+Only the documented GET service-index/health routes and POST analysis routes are registered. Unsupported methods do not execute those handlers and fall through to the API not-found response.
 
 ### Deployment Architecture on Vercel
 1. **Frontend Static Assets**: Vercel compiles the React SPA via `npm run build` (`vite build`) and deploys the optimized output directory (`dist/`) directly to Vercel's global Edge Network.
@@ -692,22 +701,22 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The repository currently defines **292 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
+The repository currently defines **317 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
 - `src/utils/urlParser.test.ts` (6 tests): RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts` (9 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
-- `src/utils/historyStorage.test.ts` (5 tests): Local storage persistence, LRU bounds, token and credential redaction.
-- `src/server.test.ts` (35 tests): Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
+- `src/utils/historyStorage.test.ts` (9 tests): Local storage persistence, LRU bounds, token and credential redaction.
+- `src/server.test.ts` (36 tests): Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
 - `src/utils/threatStates.test.ts` (12 tests): Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
-- `src/server/dnsRecon.test.ts` (39 tests): Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
-- `src/server/redirectInspector.test.ts` (17 tests): Multi-hop redirect limits, protocol downgrade alerts, SSRF defenses, loopback blocks, and connection pinning.
+- `src/server/dnsRecon.test.ts` (41 tests): Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
+- `src/server/redirectInspector.test.ts` (19 tests): Multi-hop redirect limits, protocol downgrade alerts, SSRF defenses, loopback blocks, and connection pinning.
 - `src/utils/clipboardUrl.test.ts` (13 tests): Safe user-triggered clipboard reading, permissions rejection handling, and embedded link extraction.
 - `src/utils/shareTarget.test.ts` (9 tests): Android Web Share Target parameter parsing, candidate extraction, and query string cleanup.
-- `src/server/screenshotService.test.ts` (15 tests): Remote visual preview, local pre-flight SSRF blocks, secondary URL validation, incremental streaming limits, and binary magic bytes validation.
+- `src/server/screenshotService.test.ts` (16 tests): Remote visual preview, local pre-flight SSRF blocks, secondary URL validation, incremental streaming limits, and binary magic bytes validation.
 - `src/utils/warningEngine.test.ts` (21 tests): Scam Awareness Warning Engine categories, contextual path-keyword classification, port 8080 wording, and regression verification for IP hosts with path keywords.
-- `src/server/vercelApi.test.ts` (18 tests): Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/threat-intel`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
-- `src/server/apiIntegration.test.ts` (52 tests): Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.
+- `src/server/vercelApi.test.ts` (20 tests): Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/threat-intel`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
+- `src/server/apiIntegration.test.ts` (54 tests): Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.
 - `src/utils/lookalikeEngine.test.ts` (15 tests): Brand impersonation, typosquatting (Damerau-Levenshtein), visual character substitutions (0/o, 1/l, rn/m), misleading subdomains, suspicious hyphenation, RFC 3492 Punycode decoding, mixed-script homoglyphs, non-Latin IDN false-positive exemptions, and Rule 11 risk scoring integration.
-- `src/server/threatCorrelation.test.ts` (26 tests): Multi-source threat correlation engine, URLhaus (abuse.ch) adapter, Google Safe Browsing v5 adapter, PhishTank community feed adapter, consensus resolution, conflicting intelligence detection, provider timeout isolation, infrastructure correlation (newly registered domains, ultra-recent domains <= 7 days, NXDOMAIN, direct numeric IPs), score boundary invariants, and POST /api/threat-intel HTTP endpoint integration.
+- `src/server/threatCorrelation.test.ts` (37 tests): Multi-source threat correlation engine, URLhaus (abuse.ch) adapter, Google Safe Browsing v5 adapter, PhishTank community feed adapter, consensus resolution, conflicting intelligence detection, provider timeout isolation, infrastructure correlation (newly registered domains, ultra-recent domains <= 7 days, NXDOMAIN, direct numeric IPs), score boundary invariants, and POST /api/threat-intel HTTP endpoint integration.
 
 ---
 

@@ -32,18 +32,10 @@ export class UrlhausProvider implements ThreatProvider {
     }
 
     try {
-      const controller = new AbortController();
-      let timeoutId: NodeJS.Timeout | undefined;
-
-      // Combine user signal with timeout signal
-      if (options?.signal) {
-        options.signal.addEventListener('abort', () => controller.abort());
-      }
-      if (!options?.signal?.aborted) {
-        timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-      } else {
-        controller.abort();
-      }
+      // Keep the deadline active through response-body parsing, not only until headers arrive.
+      const requestSignal = options?.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs);
 
       const bodyData = new URLSearchParams();
       bodyData.append('url', url);
@@ -54,18 +46,12 @@ export class UrlhausProvider implements ThreatProvider {
       };
       headers['Auth-Key'] = apiKey.trim();
 
-      let response: Response;
-      try {
-        response = await fetchFn(UrlhausProvider.ENDPOINT, {
+      const response = await fetchFn(UrlhausProvider.ENDPOINT, {
           method: 'POST',
           headers,
           body: bodyData.toString(),
-          signal: controller.signal,
+          signal: requestSignal,
         });
-      } finally {
-        if (timeoutId) clearTimeout(timeoutId);
-      }
-
       const responseTimeMs = Date.now() - startTime;
 
       if (!response.ok) {
@@ -110,9 +96,14 @@ export class UrlhausProvider implements ThreatProvider {
 
       if (data.query_status === 'ok') {
         const threatType = data.threat || 'malware_url';
+        const feedUrlStatus = data.url_status === 'online' || data.url_status === 'offline'
+          ? data.url_status
+          : 'not specified';
         const evidence: string[] = [
-          `URLhaus (abuse.ch) verified this URL as an active malware distribution source (${threatType}).`,
-          `URL status in feed: ${data.url_status || 'online'}.`,
+          `URLhaus (abuse.ch) lists this URL as a malware distribution source (${threatType}).`,
+          feedUrlStatus === 'offline'
+            ? 'URL status in feed: offline. This does not establish that the destination is currently serving malware.'
+            : `URL status in feed: ${feedUrlStatus}.`,
         ];
 
         if (Array.isArray(data.tags) && data.tags.length > 0) {
@@ -151,9 +142,9 @@ export class UrlhausProvider implements ThreatProvider {
         status: 'unavailable',
         threatTypes: [],
         confidence: 0,
-        evidence: [`URLhaus returned an unrecognized query status "${data.query_status}".`],
+        evidence: ['URLhaus returned an unrecognized query status.'],
         evaluatedAt,
-        error: `Unrecognized query status: ${data.query_status}`,
+        error: 'Unrecognized URLhaus query status.',
         responseTimeMs,
       };
     } catch (err: unknown) {
@@ -162,9 +153,7 @@ export class UrlhausProvider implements ThreatProvider {
         err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
       const errorMsg = isTimeout
         ? 'URLhaus threat intelligence request timed out.'
-        : err instanceof Error
-        ? err.message
-        : 'Network error connecting to URLhaus.';
+        : 'URLhaus request failed. Technical details were omitted.';
 
       return {
         providerId: this.id,

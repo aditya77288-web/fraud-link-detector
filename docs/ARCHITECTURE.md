@@ -87,7 +87,8 @@ flowchart TB
 | Boundary | Data crossing it | Controls and caveats |
 |---|---|---|
 | Browser → application API | Submitted URL and requested analysis | Input validation, request body limits, rate limiting, no-store API responses |
-| Application → Google Safe Browsing | Submitted URL, when configured | API key remains server-side; service can be unconfigured or unavailable |
+| Application → Google Safe Browsing | Submitted URL, when configured, with embedded authority credentials removed | API key remains server-side; query values may still contain sensitive data |
+| Application → URLhaus / PhishTank | Submitted URL, when each provider is configured | Lookup requests include URL path and query data; do not submit private or credential-bearing links |
 | Application → DNS infrastructure | Hostname | Bounded DNS operations and timeouts |
 | Application → IANA / RDAP registry | Domain and registry lookup requests | Destination validation, pinned outbound HTTPS connection, remote-address check, redirect revalidation, response byte limits |
 | Application → redirect destination | URL and each redirect target | Special-use IP checks, connection pinning to validated IPs, hop and time limits |

@@ -222,8 +222,10 @@ export async function captureWebsiteScreenshot(
     };
   }
 
-  // 3. Build Microlink provider URL
-  const providerUrl = new URL('https://api.microlink.io');
+  // Microlink requires authenticated requests to use the Pro endpoint.
+  // The keyless endpoint rejects requests carrying x-api-key with EPRO.
+  const normalizedApiKey = apiKey?.trim();
+  const providerUrl = new URL(normalizedApiKey ? 'https://pro.microlink.io' : 'https://api.microlink.io');
   providerUrl.searchParams.set('url', targetUrl);
   providerUrl.searchParams.set('screenshot', 'true');
   providerUrl.searchParams.set('meta', 'false');
@@ -237,8 +239,8 @@ export async function captureWebsiteScreenshot(
     'User-Agent': 'FraudLinkDetector/1.0',
   };
 
-  if (apiKey) {
-    headers['x-api-key'] = apiKey;
+  if (normalizedApiKey) {
+    headers['x-api-key'] = normalizedApiKey;
   }
 
   // Global abort controller covering the entire operation within 8 seconds
@@ -367,13 +369,13 @@ export async function captureWebsiteScreenshot(
       declaredMime = imgRes.headers.get('content-type') || 'image/jpeg';
       try {
         imageBuffer = await readLimitedBuffer(imgRes, MAX_IMAGE_BUFFER_BYTES);
-      } catch (streamErr: unknown) {
+      } catch {
         clearTimeout(timeoutId);
         return {
           status: 502,
           body: {
             status: 'error',
-            error: (streamErr as Error).message || 'Rendered screenshot exceeds maximum allowed size (2MB).',
+            error: 'Screenshot provider returned an invalid or oversized image response.',
           },
         };
       }
@@ -381,13 +383,13 @@ export async function captureWebsiteScreenshot(
       // B. Direct binary image returned by provider
       try {
         imageBuffer = await readLimitedBuffer(response, MAX_IMAGE_BUFFER_BYTES);
-      } catch (streamErr: unknown) {
+      } catch {
         clearTimeout(timeoutId);
         return {
           status: 502,
           body: {
             status: 'error',
-            error: (streamErr as Error).message || 'Rendered screenshot exceeds maximum allowed size (2MB).',
+            error: 'Screenshot provider returned an invalid or oversized image response.',
           },
         };
       }
@@ -434,7 +436,7 @@ export async function captureWebsiteScreenshot(
       status: 500,
       body: {
         status: 'error',
-        error: error.message || 'An unexpected error occurred while capturing preview.',
+        error: 'Screenshot capture failed. Provider details were omitted.',
       },
     };
   }

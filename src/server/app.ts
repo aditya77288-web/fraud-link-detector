@@ -220,6 +220,9 @@ export function createApiRouter(options?: ApiRouterOptions): express.Router {
 export function createApp(options?: ApiRouterOptions): express.Express {
   const app = express();
 
+  // Do not disclose the Express framework through the X-Powered-By response header.
+  app.disable('x-powered-by');
+
   // Configure reverse proxy trust: configurable via TRUST_PROXY env var
   // Never trust forwarded headers unless the deployment explicitly configures its proxy.
   const trustProxyEnv = process.env.TRUST_PROXY ?? 'false';
@@ -238,6 +241,7 @@ export function createApp(options?: ApiRouterOptions): express.Express {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
   });
 

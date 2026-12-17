@@ -4,16 +4,13 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-All 52 integration tests and 26 threat correlation tests pass alongside all 214 unit and service tests, totaling **292 passed tests with 0 failures**.
+GitHub Actions run #159 passed on code head `94b21d8d1b36b5d8a5203b2e5d2222f3b991e2d9`: 318 tests passed, TypeScript check passed, and production build passed.
 
 ```
 Total Test Suites: 15
-Total Tests: 292
-Passed: 292
-Failed: 0
-Execution Time: ~8.6s
-TypeScript Check: 0 Errors (tsc --noEmit)
-Production Build: Clean (vite build)
+Latest verified run #159: 318 passed, 0 failed.
+TypeScript Check: passed (`tsc --noEmit`).
+Production Build: passed (`vite build`).
 ```
 
 ---
@@ -142,21 +139,21 @@ npm test
 ```
 src/utils/urlParser.test.ts          - 6 tests  (PASS)
 src/utils/riskEngine.test.ts         - 9 tests  (PASS)
-src/utils/historyStorage.test.ts     - 5 tests  (PASS)
-src/server.test.ts                   - 35 tests (PASS)
+src/utils/historyStorage.test.ts     - 9 tests  (PASS)
+src/server.test.ts                   - 37 tests (PASS)
 src/utils/threatStates.test.ts       - 12 tests (PASS)
-src/server/dnsRecon.test.ts          - 39 tests (PASS)
-src/server/redirectInspector.test.ts - 17 tests (PASS)
+src/server/dnsRecon.test.ts          - 41 tests (PASS)
+src/server/redirectInspector.test.ts - 19 tests (PASS)
 src/utils/clipboardUrl.test.ts       - 13 tests (PASS)
 src/utils/shareTarget.test.ts        - 9 tests  (PASS)
-src/server/screenshotService.test.ts - 15 tests (PASS)
+src/server/screenshotService.test.ts - 16 tests (PASS)
 src/utils/warningEngine.test.ts      - 21 tests (PASS)
-src/server/vercelApi.test.ts         - 18 tests (PASS)
-src/server/apiIntegration.test.ts    - 52 tests (PASS)
+src/server/vercelApi.test.ts         - 20 tests (PASS)
+src/server/apiIntegration.test.ts    - 54 tests (PASS)
 src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
-src/server/threatCorrelation.test.ts - 26 tests (PASS)
+src/server/threatCorrelation.test.ts - 37 tests (PASS)
 ------------------------------------------------------
-Total Passed: 292 / 292 (100% Pass Rate)
+Total Passed: 318 / 318 (100% Pass Rate)
 Failures: 0
 Skipped: 0
 ```
@@ -181,13 +178,13 @@ $ npm run build
 
 vite v8.4.0 building client environment for production...
 transforming...
-✓ 1673 modules transformed.
+✓ 1676 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/index.html                   1.49 kB │ gzip:   0.66 kB
-dist/assets/index-Bu_d2VNM.css   50.53 kB │ gzip:   8.59 kB
-dist/assets/index-_E3rK2y5.js   585.08 kB │ gzip: 163.88 kB
-✓ built in 534ms
+dist/assets/index-trbErhSG.css   53.51 kB │ gzip:   8.93 kB
+dist/assets/index-5RlUOjIk.js   379.78 kB │ gzip: 107.41 kB
+✓ built in 213ms
 ```
 
 ---

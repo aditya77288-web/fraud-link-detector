@@ -32,26 +32,17 @@ export class PhishtankProvider implements ThreatProvider {
     const timeoutMs = options?.timeoutMs ?? 4000;
 
     try {
-      const controller = new AbortController();
-      let timeoutId: NodeJS.Timeout | undefined;
-
-      if (options?.signal) {
-        options.signal.addEventListener('abort', () => controller.abort());
-      }
-      if (!options?.signal?.aborted) {
-        timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-      } else {
-        controller.abort();
-      }
+      // Keep the deadline active through response-body parsing, not only until headers arrive.
+      const requestSignal = options?.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs);
 
       const bodyData = new URLSearchParams();
       bodyData.append('url', url);
       bodyData.append('format', 'json');
       bodyData.append('app_key', apiKey.trim());
 
-      let response: Response;
-      try {
-        response = await fetchFn(PhishtankProvider.ENDPOINT, {
+      const response = await fetchFn(PhishtankProvider.ENDPOINT, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -59,12 +50,8 @@ export class PhishtankProvider implements ThreatProvider {
             Accept: 'application/json',
           },
           body: bodyData.toString(),
-          signal: controller.signal,
+          signal: requestSignal,
         });
-      } finally {
-        if (timeoutId) clearTimeout(timeoutId);
-      }
-
       const responseTimeMs = Date.now() - startTime;
 
       if (!response.ok) {
@@ -190,9 +177,7 @@ export class PhishtankProvider implements ThreatProvider {
         err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
       const errorMsg = isTimeout
         ? 'PhishTank request timed out.'
-        : err instanceof Error
-        ? err.message
-        : 'Network error connecting to PhishTank.';
+        : 'PhishTank request failed. Technical details were omitted.';
 
       return {
         providerId: this.id,

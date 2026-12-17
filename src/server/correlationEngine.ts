@@ -126,9 +126,7 @@ export async function correlateThreatIntelligence(
         err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
       const errorMsg = isTimeout
         ? `${provider.name} request timed out (${timeoutMs}ms limit).`
-        : err instanceof Error
-        ? err.message
-        : 'Unknown provider execution failure.';
+        : 'Provider request failed. Technical details were omitted.';
 
       const result: NormalizedProviderResult = {
         providerId: provider.id,
@@ -158,7 +156,7 @@ export async function correlateThreatIntelligence(
       confidence: 0,
       evidence: ['Provider rejected unexpectedly.'],
       evaluatedAt,
-      error: item.reason instanceof Error ? item.reason.message : 'Execution rejected',
+      error: 'Provider execution failed. Technical details were omitted.',
     };
   });
 
