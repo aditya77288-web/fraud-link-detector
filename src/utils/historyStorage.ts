@@ -52,6 +52,10 @@ const SENSITIVE_PARAM_KEYS = new Set([
   'ssn',
   'wallet_key',
   'private_key',
+  'ticket',
+  'nonce',
+  'verification',
+  'magic',
 ]);
 
 /**
@@ -116,7 +120,7 @@ export function redactSensitiveUrl(urlStr: string): string {
     return parsed.href;
   } catch {
     // If not a standard URL, fallback to regex-based query masking
-    return urlStr.replace(/([?&](?:token|pass|auth|key|secret|code|sig|jwt)=)[^&#]*/gi, '$1[REDACTED]');
+    return urlStr.replace(/([?&](?:token|pass|auth|key|secret|code|sig|jwt|ticket|nonce|verification|magic)=)[^&#]*/gi, '$1[REDACTED]');
   }
 }
 
