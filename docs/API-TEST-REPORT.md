@@ -4,16 +4,16 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-All 52 integration tests and 26 threat correlation tests pass alongside all 214 unit and service tests, totaling **292 passed tests with 0 failures**.
+The original execution record below was historical. The repository was re-run on 2026-12-17 on `audit/comprehensive-remediation` after adding component, provider cancellation, and response-body timeout regression tests. The current automated suite passed **301 tests with 0 failures**. Provider tests use mocked responses and do not verify live credentials or provider availability.
 
 ```
-Total Test Suites: 15
-Total Tests: 292
-Passed: 292
+Test Specifications: 16
+Total Tests: 301
+Passed: 301
 Failed: 0
-Execution Time: ~8.6s
-TypeScript Check: 0 Errors (tsc --noEmit)
-Production Build: Clean (vite build)
+Execution Time: ~9.3s for the test process (API startup excluded)
+TypeScript Check: Passed (tsc --noEmit)
+Production Build: Passed (vite build)
 ```
 
 ---
@@ -134,32 +134,10 @@ In `apiIntegration.test.ts`, every injected external dependency is fail-fast by 
 ## 6. Complete Test Suite Execution Record
 
 ### Test Command
-```bash
-npm test
-```
+The test files configured by the repository's `npm test` script were run through the installed `tsx --test` CLI. The standalone API was started first, as required by the tests in `src/server.test.ts`.
 
 ### Full Test Distribution
-```
-src/utils/urlParser.test.ts          - 6 tests  (PASS)
-src/utils/riskEngine.test.ts         - 9 tests  (PASS)
-src/utils/historyStorage.test.ts     - 5 tests  (PASS)
-src/server.test.ts                   - 35 tests (PASS)
-src/utils/threatStates.test.ts       - 12 tests (PASS)
-src/server/dnsRecon.test.ts          - 39 tests (PASS)
-src/server/redirectInspector.test.ts - 17 tests (PASS)
-src/utils/clipboardUrl.test.ts       - 13 tests (PASS)
-src/utils/shareTarget.test.ts        - 9 tests  (PASS)
-src/server/screenshotService.test.ts - 15 tests (PASS)
-src/utils/warningEngine.test.ts      - 21 tests (PASS)
-src/server/vercelApi.test.ts         - 18 tests (PASS)
-src/server/apiIntegration.test.ts    - 52 tests (PASS)
-src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
-src/server/threatCorrelation.test.ts - 26 tests (PASS)
-------------------------------------------------------
-Total Passed: 292 / 292 (100% Pass Rate)
-Failures: 0
-Skipped: 0
-```
+The latest combined run included the 15 prior test files plus `src/components/ScanResultsSection.test.tsx`. It reported 301 passed, 0 failed, and 0 skipped. Earlier per-file counts in this report are historical and do not describe the current distribution.
 
 ---
 
@@ -167,27 +145,24 @@ Skipped: 0
 
 ### TypeScript Typecheck (`tsc --noEmit`)
 ```bash
-$ npm run lint
-> fraud-link-detector@1.0.0 lint
-> tsc --noEmit
+$ node node_modules/typescript/bin/tsc --noEmit
 # Exit Code: 0 (No type errors)
 ```
+The package's `lint` script is an alias for this TypeScript check. The repository has no separate ESLint configuration or command.
 
 ### Production Build (`vite build`)
 ```bash
-$ npm run build
-> fraud-link-detector@1.0.0 build
-> vite build
+$ node node_modules/vite/bin/vite.js build
 
-vite v8.4.0 building client environment for production...
+vite v8.4.4 building client environment for production...
 transforming...
-✓ 1673 modules transformed.
+✓ 1676 modules transformed.
 rendering chunks...
 computing gzip size...
-dist/index.html                   1.49 kB │ gzip:   0.66 kB
-dist/assets/index-Bu_d2VNM.css   50.53 kB │ gzip:   8.59 kB
-dist/assets/index-_E3rK2y5.js   585.08 kB │ gzip: 163.88 kB
-✓ built in 534ms
+dist/index.html                   1.51 kB │ gzip:   0.66 kB
+dist/assets/index-Cs0TewMy.css   53.48 kB │ gzip:   8.92 kB
+dist/assets/index-DjppR-1j.js   379.71 kB │ gzip: 107.41 kB
+✓ built in 890ms
 ```
 
 ---

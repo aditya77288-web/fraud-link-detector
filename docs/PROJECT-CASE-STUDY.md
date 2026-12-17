@@ -155,7 +155,7 @@ The project uses request validation, timeouts, rate limiting, redirect-hop limit
 
 ## 6. Verification and Testing
 
-The latest project checkpoint recorded **292 passing automated tests across 15 test specifications**, along with successful TypeScript checking, linting, and production build. These are project-reported verification results; the current CI workflow status should be checked in GitHub Actions before relying on them as a fresh run.
+The latest local audit run on 2026-12-17 passed **301 automated tests across 16 test specifications**, along with TypeScript checking and the production build. The package's `lint` command is an alias for TypeScript checking; no separate ESLint configuration is present. Provider tests use mocked responses, and live provider compatibility and detection accuracy were not measured.
 
 The test suite covers areas including:
 - URL parsing, normalization, and heuristic scoring

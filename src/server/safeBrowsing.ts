@@ -316,7 +316,8 @@ function isProtobufContentType(contentType: string | null): boolean {
 export async function querySafeBrowsing(
   sanitizedUrl: string,
   apiKey?: string,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<{ status: number; body: ThreatCheckResult }> {
   // If key is not configured, return an unconfigured fallback without erroring or inventing data
   if (!apiKey || !apiKey.trim()) {
@@ -336,10 +337,14 @@ export async function querySafeBrowsing(
   const endpoint = endpointUrl.toString();
 
   try {
+    const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? 5000);
+    const signal = options.signal
+      ? AbortSignal.any([options.signal, timeoutSignal])
+      : timeoutSignal;
     const response = await fetchFn(endpoint, {
       method: 'GET',
       headers: { Accept: 'application/x-protobuf' },
-      signal: AbortSignal.timeout(5000), // 5-second timeout
+      signal,
     });
 
     const returnUnavailable = (): { status: number; body: ThreatCheckResult } => ({
