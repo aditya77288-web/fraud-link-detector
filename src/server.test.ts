@@ -3,10 +3,43 @@ import assert from 'node:assert/strict';
 import {
   validateThreatCheckUrl,
   querySafeBrowsing,
+  createRateLimiter,
 } from './server/safeBrowsing.js';
 import { performRdapLookup } from './server/dnsRecon.js';
 
 const SERVER_BASE = 'http://localhost:3000';
+
+test('createRateLimiter: Does not evict active client counters when the local table is full', async () => {
+  const limiter = createRateLimiter(3, 60_000, 2);
+
+  const request = async (ip: string) => {
+    let nextCalled = false;
+    let statusCode = 200;
+    let responseBody: unknown;
+    const req = { ip, socket: { remoteAddress: ip } } as unknown as Parameters<typeof limiter>[0];
+    const res = {
+      status(code: number) { statusCode = code; return this; },
+      json(body: unknown) { responseBody = body; return this; },
+      setHeader() { return this; },
+    } as unknown as Parameters<typeof limiter>[1];
+    const next = (() => { nextCalled = true; }) as Parameters<typeof limiter>[2];
+    await limiter(req, res, next);
+    return { nextCalled, statusCode, responseBody };
+  };
+
+  assert.equal((await request('198.51.100.10')).nextCalled, true);
+  assert.equal((await request('198.51.100.11')).nextCalled, true);
+
+  const overflow = await request('198.51.100.12');
+  assert.equal(overflow.statusCode, 503);
+  assert.equal(overflow.nextCalled, false);
+  assert.deepEqual(overflow.responseBody, { error: 'Rate limiter is at capacity. Please retry shortly.' });
+
+  // Existing clients retain their counters; an unrelated new IP cannot reset them.
+  const existingClient = await request('198.51.100.10');
+  assert.equal(existingClient.statusCode, 200);
+  assert.equal(existingClient.nextCalled, true);
+});
 
 // 1. Existing Health Endpoint Test
 test('GET /api/health returns status ok and service identifier', async () => {
