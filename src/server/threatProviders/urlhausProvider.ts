@@ -142,9 +142,9 @@ export class UrlhausProvider implements ThreatProvider {
         status: 'unavailable',
         threatTypes: [],
         confidence: 0,
-        evidence: [`URLhaus returned an unrecognized query status "${data.query_status}".`],
+        evidence: ['URLhaus returned an unrecognized query status.'],
         evaluatedAt,
-        error: `Unrecognized query status: ${data.query_status}`,
+        error: 'Unrecognized URLhaus query status.',
         responseTimeMs,
       };
     } catch (err: unknown) {
@@ -153,9 +153,7 @@ export class UrlhausProvider implements ThreatProvider {
         err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
       const errorMsg = isTimeout
         ? 'URLhaus threat intelligence request timed out.'
-        : err instanceof Error
-        ? err.message
-        : 'Network error connecting to URLhaus.';
+        : 'URLhaus request failed. Technical details were omitted.';
 
       return {
         providerId: this.id,
