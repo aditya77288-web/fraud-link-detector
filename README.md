@@ -634,6 +634,12 @@ npm run start
 
 Fraud Link Detector is fully compatible with Vercel's Node.js Serverless architecture while preserving standalone Express execution for local development and traditional container environments.
 
+### API access and browser-origin policy
+
+The analysis API is intentionally public and does not currently require user accounts, session cookies, or client API keys. The browser application calls it on the same origin. The server does not emit `Access-Control-Allow-Origin`, so cross-origin browser JavaScript is not granted CORS access by default. This is a browser policy, not authentication: non-browser clients can still call public endpoints. Rate limits and the Vercel edge firewall are abuse controls, not identity checks. Do not deploy this API as a private or tenant-isolated service without adding an appropriate authentication and authorization layer.
+
+Only the documented GET service-index/health routes and POST analysis routes are registered. Unsupported methods do not execute those handlers and fall through to the API not-found response.
+
 ### Deployment Architecture on Vercel
 1. **Frontend Static Assets**: Vercel compiles the React SPA via `npm run build` (`vite build`) and deploys the optimized output directory (`dist/`) directly to Vercel's global Edge Network.
 2. **Serverless API Functions**: The Express application is exported from `api/[...route].ts` (catch-all serverless function capturing all `/api/*` endpoints with natural pathname preservation) and `api/index.ts` (handling the `/api` root and discovery endpoint), powered by the modular factory in `src/server/app.ts`. Express does not invoke `app.listen()` when executed in a serverless environment.
