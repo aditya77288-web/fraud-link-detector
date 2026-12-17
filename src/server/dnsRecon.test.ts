@@ -40,7 +40,7 @@ test('DNS Recon: Resolves A, AAAA, and MX records successfully', async () => {
 
 // 2. Direct IP Address
 test('Recon: Direct IP address skips domain DNS and RDAP queries', async () => {
-  const result = await performFullRecon('192.0.2.1');
+  const result = await performFullRecon('93.184.215.14');
   assert.equal(result.isIpAddress, true);
   assert.equal(result.dns.status, 'skipped');
   assert.equal(result.rdap.status, 'skipped');
@@ -252,6 +252,15 @@ test('SSRF Protection: Rejects Carrier-Grade NAT (100.64.0.0/10) and Benchmark (
   assert.equal(isSpecialUseIpv4('100.128.0.1'), false); // Just outside CGNAT
   assert.equal(isSpecialUseIpv4('198.18.0.1'), true);
   assert.equal(isSpecialUseIpv4('198.19.255.254'), true);
+});
+
+test('Recon: Direct reserved IP is marked special-use and skips external lookups', async () => {
+  const result = await performFullRecon('192.0.2.1');
+  assert.equal(result.isIpAddress, true);
+  assert.equal(result.isSpecialUse, true);
+  assert.equal(result.dns.status, 'skipped');
+  assert.equal(result.rdap.status, 'skipped');
+  assert.ok(result.findings.some((finding) => finding.id === 'recon-special-use'));
 });
 
 // 15. IANA non-globally-reachable special-purpose ranges
