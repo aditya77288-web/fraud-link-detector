@@ -153,7 +153,7 @@ src/server/apiIntegration.test.ts    - 54 tests (PASS)
 src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
 src/server/threatCorrelation.test.ts - 37 tests (PASS)
 ------------------------------------------------------
-Total Passed: 317 / 317 (100% Pass Rate)
+Total Passed: 318 / 318 (100% Pass Rate)
 Failures: 0
 Skipped: 0
 ```
