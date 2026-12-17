@@ -1,6 +1,7 @@
 import dnsPromises from 'node:dns/promises';
 import https from 'node:https';
 import { Readable } from 'node:stream';
+import { isIP } from 'node:net';
 import {
   ReconResult,
   DnsRecordsData,
@@ -8,82 +9,106 @@ import {
   ReconFinding,
 } from '../types/recon.js';
 
-/**
- * Checks whether an IPv4 address is in a reserved, private, or loopback range.
- */
+function ipv4Number(ip: string): number | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return null;
+  const octets = parts.map(Number);
+  if (octets.some((part) => part < 0 || part > 255)) return null;
+  return octets.reduce((value, octet) => value * 256 + octet, 0);
+}
+
+function isIpv4InCidr(ip: string, network: number, prefixLength: number): boolean {
+  const value = ipv4Number(ip);
+  if (value === null) return false;
+  const mask = prefixLength === 0 ? 0 : (0xffffffff << (32 - prefixLength)) >>> 0;
+  return (value & mask) === (network & mask);
+}
+
+/** Checks whether an IPv4 address is private, non-global, reserved, or special-use. */
 export function isSpecialUseIpv4(ip: string): boolean {
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((p) => isNaN(p) || p < 0 || p > 255)) {
-    return false;
+  const blockedRanges: Array<[number, number]> = [
+    [0x00000000, 8], // 0.0.0.0/8 current network
+    [0x0a000000, 8], // 10.0.0.0/8 private
+    [0x64400000, 10], // 100.64.0.0/10 shared address space
+    [0x7f000000, 8], // 127.0.0.0/8 loopback
+    [0xa9fe0000, 16], // 169.254.0.0/16 link-local
+    [0xac100000, 12], // 172.16.0.0/12 private
+    [0xc0000000, 24], // 192.0.0.0/24 IETF protocol assignments
+    [0xc0000200, 24], // 192.0.2.0/24 documentation (TEST-NET-1)
+    [0xc0586300, 24], // 192.88.99.0/24 deprecated 6to4 relay anycast
+    [0xc0a80000, 16], // 192.168.0.0/16 private
+    [0xc6120000, 15], // 198.18.0.0/15 benchmarking
+    [0xc6336400, 24], // 198.51.100.0/24 documentation (TEST-NET-2)
+    [0xcb007100, 24], // 203.0.113.0/24 documentation (TEST-NET-3)
+    [0xe0000000, 4], // 224.0.0.0/4 multicast
+    [0xf0000000, 4], // 240.0.0.0/4 reserved and broadcast
+  ];
+  return blockedRanges.some(([network, prefix]) => isIpv4InCidr(ip, network, prefix));
+}
+
+function ipv6Number(ip: string): bigint | null {
+  const normalized = ip.toLowerCase().trim().replace(/^\[|\]$/g, '');
+  if (isIP(normalized) !== 6 || normalized.includes('%')) return null;
+
+  let expanded = normalized;
+  if (expanded.includes('.')) {
+    const separator = expanded.lastIndexOf(':');
+    const ipv4 = ipv4Number(expanded.slice(separator + 1));
+    if (ipv4 === null) return null;
+    const high = ((ipv4 >>> 16) & 0xffff).toString(16);
+    const low = (ipv4 & 0xffff).toString(16);
+    expanded = `${expanded.slice(0, separator + 1)}${high}:${low}`;
   }
 
-  const [a, b] = parts;
+  const halves = expanded.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+  const groups = [...left, ...Array(missing).fill('0'), ...right];
+  if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group}`), 0n);
+}
 
-  // 127.0.0.0/8 - Loopback
-  if (a === 127) return true;
-  // 10.0.0.0/8 - Private
-  if (a === 10) return true;
-  // 172.16.0.0/12 - Private (172.16.x.x - 172.31.x.x)
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  // 192.168.0.0/16 - Private
-  if (a === 192 && b === 168) return true;
-  // 169.254.0.0/16 - Link-local
-  if (a === 169 && b === 254) return true;
-  // 100.64.0.0/10 - Carrier-Grade NAT / Shared Address Space (RFC 6598)
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  // 198.18.0.0/15 - Benchmarking (RFC 2544)
-  if (a === 198 && (b === 18 || b === 19)) return true;
-  // 0.0.0.0/8 - Current network
-  if (a === 0) return true;
-  // 224.0.0.0/4 - Multicast (224.0.0.0 - 239.255.255.255)
-  if (a >= 224 && a <= 239) return true;
-  // 240.0.0.0/4 - Reserved (240.0.0.0 - 255.255.255.255)
-  if (a >= 240) return true;
-
-  return false;
+function isIpv6InCidr(value: bigint, network: bigint, prefixLength: number): boolean {
+  const shift = BigInt(128 - prefixLength);
+  return (value >> shift) === (network >> shift);
 }
 
 /**
  * Checks whether an IPv6 address is in a reserved, private, loopback, or IPv4-mapped/compatible range.
  */
 export function isSpecialUseIpv6(ip: string): boolean {
-  const normalized = ip.toLowerCase().trim();
+  const normalized = ip.toLowerCase().trim().replace(/^\[|\]$/g, '');
+  if (isIP(normalized) !== 6) return false;
+  if (normalized.includes('%')) return true;
+  const value = ipv6Number(ip);
+  if (value === null) return true;
+  if (value === 0n || value === 1n) return true;
 
-  // Loopback (::1) and Unspecified (::)
-  if (normalized === '::1' || normalized === '::') return true;
-
-  // IPv4-mapped or IPv4-compatible IPv6: e.g. ::ffff:127.0.0.1 or ::127.0.0.1
-  if (normalized.includes('.')) {
-    const v4Part = normalized.split(':').pop() || '';
-    if (isSpecialUseIpv4(v4Part)) return true;
-    if (normalized.startsWith('::ffff:') || normalized.startsWith('0:0:0:0:0:ffff:') || normalized.startsWith('::')) {
-      return false;
-    }
+  const ipv4MappedPrefix = ipv6Number('::ffff:0:0')!;
+  if (isIpv6InCidr(value, ipv4MappedPrefix, 96)) {
+    const embeddedIpv4 = Number(value & 0xffffffffn);
+    const dotted = [24, 16, 8, 0].map((shift) => (embeddedIpv4 >>> shift) & 0xff).join('.');
+    return isSpecialUseIpv4(dotted);
   }
 
-  // Hex-encoded IPv4-mapped IPv6: ::ffff:w.x.y.z in hex
-  if (normalized.startsWith('::ffff:') || normalized.startsWith('0:0:0:0:0:ffff:')) {
-    const hexSuffix = normalized.replace(/^.*ffff:/, '');
-    const hexParts = hexSuffix.split(':');
-    if (hexParts.length === 2 && hexParts.every((p) => /^[0-9a-f]{1,4}$/.test(p))) {
-      const high = parseInt(hexParts[0], 16);
-      const low = parseInt(hexParts[1], 16);
-      const v4 = `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
-      return isSpecialUseIpv4(v4);
-    }
-    return true;
-  }
+  // IPv4-compatible IPv6 is deprecated and has no safe public routing semantics.
+  if (isIpv6InCidr(value, 0n, 96)) return true;
 
-  // Unique Local Addresses (fc00::/7)
-  if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
-
-  // Link-local unicast (fe80::/10)
-  if (/^fe[89ab]/i.test(normalized)) return true;
-
-  // Multicast (ff00::/8)
-  if (normalized.startsWith('ff')) return true;
-
-  return false;
+  // Restrict outbound IPv6 to global-unicast space; reject translation/tunnel,
+  // protocol-assignment, documentation, and other special-purpose ranges.
+  if (!isIpv6InCidr(value, ipv6Number('2000::')!, 3)) return true;
+  const blockedRanges: Array<[bigint, number]> = [
+    [ipv6Number('64:ff9b::')!, 96], // Well-known NAT64 translation prefix
+    [ipv6Number('64:ff9b:1::')!, 48], // Local-use NAT64 translation prefix
+    [ipv6Number('2001::')!, 23], // IETF protocol assignments, including Teredo/ORCHID
+    [ipv6Number('2001:db8::')!, 32], // Documentation prefix
+    [ipv6Number('2002::')!, 16], // 6to4 transition mechanism
+    [ipv6Number('3fff::')!, 20], // Documentation prefix
+  ];
+  return blockedRanges.some(([network, prefix]) => isIpv6InCidr(value, network, prefix));
 }
 
 /**

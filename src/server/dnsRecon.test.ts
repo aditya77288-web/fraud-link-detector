@@ -40,7 +40,7 @@ test('DNS Recon: Resolves A, AAAA, and MX records successfully', async () => {
 
 // 2. Direct IP Address
 test('Recon: Direct IP address skips domain DNS and RDAP queries', async () => {
-  const result = await performFullRecon('192.0.2.1');
+  const result = await performFullRecon('93.184.215.14');
   assert.equal(result.isIpAddress, true);
   assert.equal(result.dns.status, 'skipped');
   assert.equal(result.rdap.status, 'skipped');
@@ -198,6 +198,10 @@ test('SSRF Protection: Rejects localhost, 127.0.0.1, and RFC 1918 private ranges
   assert.equal(isSpecialUseIpv4('172.16.0.1'), true);
   assert.equal(isSpecialUseIpv4('172.31.255.255'), true);
   assert.equal(isSpecialUseIpv4('169.254.1.1'), true);
+  assert.equal(isSpecialUseIpv4('192.0.2.1'), true);
+  assert.equal(isSpecialUseIpv4('198.51.100.2'), true);
+  assert.equal(isSpecialUseIpv4('203.0.113.9'), true);
+  assert.equal(isSpecialUseIpv4('192.0.0.8'), true);
   assert.equal(isSpecialUseIpv4('8.8.8.8'), false);
   assert.equal(isSpecialUseIpv4('93.184.215.14'), false);
 
@@ -217,8 +221,14 @@ test('SSRF Protection: Identifies IPv4-mapped IPv6 loopback and private addresse
   assert.equal(isSpecialUseIpv6('::ffff:8.8.8.8'), false); // Public IPv4 mapped
   assert.equal(isSpecialUseIpv6('::ffff:0808:0808'), false); // Public hex IPv4 mapped
   assert.equal(isSpecialUseIpv6('::1'), true);
+  assert.equal(isSpecialUseIpv6('::7f00:1'), true); // IPv4-compatible loopback
+  assert.equal(isSpecialUseIpv6('::8.8.8.8'), true); // Deprecated IPv4-compatible form
   assert.equal(isSpecialUseIpv6('fe80::1'), true);
   assert.equal(isSpecialUseIpv6('fc00::1'), true);
+  assert.equal(isSpecialUseIpv6('2001:db8::1'), true); // Documentation range
+  assert.equal(isSpecialUseIpv6('2002:7f00:1::1'), true); // 6to4 transition range
+  assert.equal(isSpecialUseIpv6('3fff::1'), true); // Documentation range
+  assert.equal(isSpecialUseIpv6('64:ff9b::7f00:1'), true); // NAT64 translation range
   assert.equal(isSpecialUseIpv6('2606:2800:220:1:248:1893:25c8:1946'), false);
 });
 
@@ -259,7 +269,7 @@ test('SSRF Protection: Rejects IPv4-compatible IPv6 notation with private addres
   assert.equal(isSpecialUseIpv6('::127.0.0.1'), true);
   assert.equal(isSpecialUseIpv6('::192.168.1.1'), true);
   assert.equal(isSpecialUseIpv6('::10.0.0.1'), true);
-  assert.equal(isSpecialUseIpv6('::93.184.215.14'), false);
+  assert.equal(isSpecialUseIpv6('::93.184.215.14'), true);
 });
 
 // 16. SSRF Protection: Mixed public and private IP resolution (DNS rebinding)

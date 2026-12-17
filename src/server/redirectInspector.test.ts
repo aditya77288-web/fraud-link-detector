@@ -261,6 +261,18 @@ test('Redirect Inspector SSRF: Rejects RFC 1918 private IPv4 and Unique Local IP
   assert.equal(resPrivateV6.status, 'BLOCKED_SPECIAL_USE_IP');
 });
 
+test('Redirect Inspector SSRF: Blocks IPv4/IPv6 documentation and reserved ranges', async () => {
+  for (const url of [
+    'http://192.0.2.1/path',
+    'http://198.51.100.2/path',
+    'http://[2001:db8::1]/path',
+    'http://[::7f00:1]/path',
+  ]) {
+    const result = await inspectRedirectChain(url);
+    assert.equal(result.status, 'BLOCKED_SPECIAL_USE_IP', url);
+  }
+});
+
 test('Redirect Inspector SSRF: Rejects IPv4-mapped IPv6 loopback [::ffff:127.0.0.1]', async () => {
   const result = await inspectRedirectChain('http://[::ffff:127.0.0.1]/test');
   assert.equal(result.status, 'BLOCKED_SPECIAL_USE_IP');

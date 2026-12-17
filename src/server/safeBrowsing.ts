@@ -25,7 +25,7 @@ export interface UrlValidationResult {
  * - Must be a non-empty string
  * - Maximum length: 2048 characters
  * - Protocol must be http or https
- * - Strips any embedded username/password before sending upstream
+ * - Strips embedded username/password and fragments before sending upstream
  */
 export function validateThreatCheckUrl(rawInput: unknown): UrlValidationResult {
   if (rawInput === undefined || rawInput === null || typeof rawInput !== 'string') {
@@ -77,6 +77,9 @@ export function validateThreatCheckUrl(rawInput: unknown): UrlValidationResult {
       parsed.username = '';
       parsed.password = '';
     }
+
+    // Fragments are never sent in HTTP requests and commonly carry OAuth/session secrets.
+    parsed.hash = '';
 
     return {
       valid: true,

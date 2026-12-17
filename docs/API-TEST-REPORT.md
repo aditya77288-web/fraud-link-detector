@@ -4,14 +4,14 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-The prior execution record was historical. The repository was re-run on 2026-12-17 on `audit/complete-repository-review` after adding UI redaction, secret-fragment, screenshot DNS-pinning, and synthetic corpus regressions. The current automated suite passed **305 tests with 0 failures**. Provider tests use mocked responses and do not verify live credentials or provider availability. The synthetic URL corpus measures only those hand-authored fixtures; it is not evidence of real-world accuracy.
+The prior execution record was historical. The repository was re-run on 2026-12-17 on `audit/full-repository-verification` after adding UI redaction, secret-fragment, screenshot DNS-pinning, reserved-address SSRF, and synthetic corpus regressions. The current automated suite passed **306 tests with 0 failures**. Provider tests use mocked responses and do not verify live credentials or provider availability. The synthetic URL corpus measures only those hand-authored fixtures; it is not evidence of real-world accuracy.
 
 ```
 Test Specifications: 17
-Total Tests: 305
-Passed: 305
+Total Tests: 306
+Passed: 306
 Failed: 0
-Execution Time: 10.35s for the test process (API startup excluded)
+Execution Time: 10.10s for the test process (API startup excluded)
 TypeScript Check: Passed (tsc --noEmit)
 Production Build: Passed (vite build)
 ```
@@ -137,7 +137,7 @@ In `apiIntegration.test.ts`, every injected external dependency is fail-fast by 
 The 17 test files configured by the repository's `test` script were run through `node node_modules/tsx/dist/cli.mjs --test ...`. The standalone API was started first, as required by the tests in `src/server.test.ts`.
 
 ### Full Test Distribution
-The latest combined run included 17 configured test files. It reported 305 passed, 0 failed, and 0 skipped. Earlier per-file counts in this report are historical and do not describe the current distribution.
+The latest combined run included 17 configured test files. It reported 306 passed, 0 failed, and 0 skipped. Earlier per-file counts in this report are historical and do not describe the current distribution.
 
 ---
 

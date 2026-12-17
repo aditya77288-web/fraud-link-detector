@@ -145,7 +145,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
 - [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
-- [x] **Automated Test Suite**: 305 automated unit and integration tests across 17 test specifications, including UI secret-redaction and screenshot DNS-pinning regressions, provider timeout propagation, SSRF defenses, API contracts, and a small synthetic detection corpus. These fixtures do not measure real-world detection accuracy.
+- [x] **Automated Test Suite**: 306 automated unit and integration tests across 17 test specifications, including UI secret-redaction and screenshot DNS-pinning regressions, provider timeout propagation, SSRF defenses, API contracts, and a small synthetic detection corpus. These fixtures do not measure real-world detection accuracy.
 
 ### 2. Partially Implemented Features
 
@@ -204,7 +204,7 @@ To prevent memory exhaustion, slowloris attacks, or downloading malicious payloa
 
 ### Sensitive Data Sanitization & Redaction
 
-URLs analyzed in security contexts often contain sensitive credentials or authorization tokens. Fraud Link Detector removes authority credentials before upstream requests and redacts recognized secret-like values in scan displays, copied URLs, redirect results, and local history. URL fragments are omitted from those displays and history. Redaction is heuristic and cannot identify every secret or personal value. When threat providers are configured, the submitted URL path and query are sent to those providers; an explicitly requested screenshot sends the original path and query to Microlink. Do not submit private links or access tokens if you do not want them shared with enabled services.
+URLs analyzed in security contexts often contain sensitive credentials or authorization tokens. Fraud Link Detector removes authority credentials and fragments before server-side requests, and redacts recognized secret-like values in scan displays, copied URLs, redirect results, and local history. Redaction is heuristic and cannot identify every secret or personal value. Redirect inspection contacts the submitted site and redirect destinations with the path and query; configured threat feeds receive those URL parts too. An explicitly requested screenshot sends the path and query to Microlink. Do not submit private links or access tokens if you do not want them shared with destination sites or enabled services.
 
 ---
 
@@ -339,7 +339,7 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (305 tests at the latest local run)
+# Execute the complete automated test suite (306 tests at the latest local run)
 npm test
 
 # Run backend API integration tests (including Safe Browsing and Threat Correlation)
@@ -620,7 +620,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Performs TypeScript type checking (`tsc --noEmit`).
-- `npm test`: Runs 305 automated unit and integration test cases across 17 test specifications at the latest local run (`tsx --test ...`).
+- `npm test`: Runs 306 automated unit and integration test cases across 17 test specifications at the latest local run (`tsx --test ...`).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -690,7 +690,7 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The latest local verification on 2026-12-17 passed **305 test cases** across **17 dedicated test specifications**. CI runs the suite on pushes to `main` and pull requests; use the CI status badge above for later revisions:
+The latest local verification on 2026-12-17 passed **306 test cases** across **17 dedicated test specifications**. CI runs the suite on pushes to `main` and pull requests; use the CI status badge above for later revisions:
 - `src/components/ScanResultsSection.test.tsx`: Server-rendered unavailable brand-analysis state and icon regression.
 - `src/utils/urlParser.test.ts`: RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts`: Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.

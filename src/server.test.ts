@@ -111,12 +111,13 @@ test('POST /api/threat-check: Rejects URL exceeding 2048 characters with HTTP 40
 });
 
 // 7. Unit Validation: Authority credentials stripping
-test('validateThreatCheckUrl removes embedded user credentials before sending upstream', () => {
-  const result = validateThreatCheckUrl('https://admin:secretPass@192.0.2.1/login');
+test('validateThreatCheckUrl removes authority credentials and fragments before sending upstream', () => {
+  const result = validateThreatCheckUrl('https://admin:secretPass@192.0.2.1/login?source=mail#access_token=fragment-secret');
   assert.equal(result.valid, true);
   assert.ok(!result.sanitizedUrl?.includes('admin'));
   assert.ok(!result.sanitizedUrl?.includes('secretPass'));
-  assert.equal(result.sanitizedUrl, 'https://192.0.2.1/login');
+  assert.ok(!result.sanitizedUrl?.includes('fragment-secret'));
+  assert.equal(result.sanitizedUrl, 'https://192.0.2.1/login?source=mail');
 });
 
 // 8. Mocked Upstream Tests: Safe handling of threat detection, clean results, and errors

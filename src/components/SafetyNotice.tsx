@@ -61,7 +61,7 @@ export function SafetyNotice() {
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Initial URL normalization, protocol parsing, credential extraction, punycode decoding, and the 10 heuristic risk scoring rules run 100% locally in your browser. This instant structural evaluation generates zero external network traffic.
+                Initial URL normalization, protocol parsing, credential extraction, punycode decoding, and the 11 heuristic risk scoring rules run locally in your browser. This structural evaluation itself generates no external network traffic.
               </p>
             </div>
           </div>
@@ -79,7 +79,7 @@ export function SafetyNotice() {
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                When a valid link is scanned, the browser contacts our Express backend to perform DNS resolution, RDAP domain registration age queries, and hop-by-hop HTTP redirect inspection (headers-only, max 5 hops) with strict server-side SSRF blocks. All API endpoints enforce <code className="text-blue-300 font-mono">Cache-Control: no-store</code> and never persist links to server databases.
+                When a valid link is scanned, the browser contacts our Express backend for DNS/RDAP lookups and hop-by-hop HTTP redirect inspection (headers-only, max 5 hops). Redirect checks contact the submitted site and redirect destinations, which receive the request path and query. The backend applies SSRF controls, returns no-store responses, and does not persist links in an application database. Do not scan private links or tokenized URLs.
               </p>
             </div>
           </div>
@@ -93,11 +93,11 @@ export function SafetyNotice() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-white">External Threat Intelligence</span>
                 <span className="text-[10px] font-mono text-indigo-300 bg-indigo-950/80 border border-indigo-800/80 px-1.5 py-0.2 rounded">
-                  Optional Google Safe Browsing
+                  Configured Threat Feeds
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                When configured by the administrator, the submitted URL (with authority credentials removed but its path and query retained) is sent to Google Safe Browsing, URLhaus, or PhishTank for threat-feed checks. Provider availability depends on server credentials. Do not submit private links or URLs containing access tokens if you do not want their contents shared with configured providers.
+                When configured by the administrator, the submitted URL (with authority credentials and fragments removed but its path and query retained) is sent to Google Safe Browsing, URLhaus, or PhishTank. Provider availability depends on server credentials. Do not submit private links or URLs containing access tokens if you do not want their contents shared with configured providers.
               </p>
             </div>
           </div>
@@ -115,7 +115,7 @@ export function SafetyNotice() {
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Website screenshot previews are strictly on-demand. An external rendering service (Microlink API) is contacted <em>only</em> when you explicitly click &ldquo;Capture Visual Preview&rdquo;. Rendered image buffers are streamed ephemerally to your browser without being saved to server disk. The external provider may temporarily cache public page captures on its CDN.
+                Website screenshot previews are strictly on-demand. An external rendering service (Microlink API) is contacted <em>only</em> when you explicitly click &ldquo;Capture Visual Preview&rdquo;. The URL is sent without authority credentials or fragments, but its path and query are retained. Rendered image buffers are streamed ephemerally to your browser without being saved to server disk. The external provider may temporarily cache public page captures on its CDN.
               </p>
             </div>
           </div>
