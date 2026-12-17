@@ -316,7 +316,8 @@ function isProtobufContentType(contentType: string | null): boolean {
 export async function querySafeBrowsing(
   sanitizedUrl: string,
   apiKey?: string,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<{ status: number; body: ThreatCheckResult }> {
   // If key is not configured, return an unconfigured fallback without erroring or inventing data
   if (!apiKey || !apiKey.trim()) {
@@ -335,11 +336,24 @@ export async function querySafeBrowsing(
   endpointUrl.searchParams.append('key', apiKey.trim());
   const endpoint = endpointUrl.toString();
 
+  const controller = new AbortController();
+  const timeoutMs = options?.timeoutMs ?? 5000;
+  const onAbort = () => controller.abort(options?.signal?.reason);
+  if (options?.signal?.aborted) {
+    controller.abort(options.signal.reason);
+  } else {
+    options?.signal?.addEventListener('abort', onAbort, { once: true });
+  }
+  const timeoutId = setTimeout(
+    () => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+    timeoutMs
+  );
+
   try {
     const response = await fetchFn(endpoint, {
       method: 'GET',
       headers: { Accept: 'application/x-protobuf' },
-      signal: AbortSignal.timeout(5000), // 5-second timeout
+      signal: controller.signal,
     });
 
     const returnUnavailable = (): { status: number; body: ThreatCheckResult } => ({
@@ -496,5 +510,8 @@ export async function querySafeBrowsing(
           : 'Threat intelligence service is temporarily unavailable.',
       },
     };
+  } finally {
+    clearTimeout(timeoutId);
+    options?.signal?.removeEventListener('abort', onAbort);
   }
 }
