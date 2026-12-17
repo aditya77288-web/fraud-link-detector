@@ -695,7 +695,7 @@ npm run build
 The repository currently defines **303 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
 - `src/utils/urlParser.test.ts` (6 tests): RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts` (9 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
-- `src/utils/historyStorage.test.ts` (8 tests): Local storage persistence, LRU bounds, token and credential redaction.
+- `src/utils/historyStorage.test.ts` (9 tests): Local storage persistence, LRU bounds, token and credential redaction.
 - `src/server.test.ts` (35 tests): Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
 - `src/utils/threatStates.test.ts` (12 tests): Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
 - `src/server/dnsRecon.test.ts` (39 tests): Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
