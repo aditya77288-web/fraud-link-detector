@@ -4,14 +4,14 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-The original execution record below was historical. The repository was re-run on 2026-12-17 on `audit/comprehensive-remediation` after adding component, provider cancellation, and response-body timeout regression tests. The current automated suite passed **301 tests with 0 failures**. Provider tests use mocked responses and do not verify live credentials or provider availability.
+The prior execution record was historical. The repository was re-run on 2026-12-17 on `audit/complete-repository-review` after adding UI redaction, secret-fragment, screenshot DNS-pinning, and synthetic corpus regressions. The current automated suite passed **305 tests with 0 failures**. Provider tests use mocked responses and do not verify live credentials or provider availability. The synthetic URL corpus measures only those hand-authored fixtures; it is not evidence of real-world accuracy.
 
 ```
-Test Specifications: 16
-Total Tests: 301
-Passed: 301
+Test Specifications: 17
+Total Tests: 305
+Passed: 305
 Failed: 0
-Execution Time: ~9.3s for the test process (API startup excluded)
+Execution Time: 10.35s for the test process (API startup excluded)
 TypeScript Check: Passed (tsc --noEmit)
 Production Build: Passed (vite build)
 ```
@@ -134,10 +134,10 @@ In `apiIntegration.test.ts`, every injected external dependency is fail-fast by 
 ## 6. Complete Test Suite Execution Record
 
 ### Test Command
-The test files configured by the repository's `npm test` script were run through the installed `tsx --test` CLI. The standalone API was started first, as required by the tests in `src/server.test.ts`.
+The 17 test files configured by the repository's `test` script were run through `node node_modules/tsx/dist/cli.mjs --test ...`. The standalone API was started first, as required by the tests in `src/server.test.ts`.
 
 ### Full Test Distribution
-The latest combined run included the 15 prior test files plus `src/components/ScanResultsSection.test.tsx`. It reported 301 passed, 0 failed, and 0 skipped. Earlier per-file counts in this report are historical and do not describe the current distribution.
+The latest combined run included 17 configured test files. It reported 305 passed, 0 failed, and 0 skipped. Earlier per-file counts in this report are historical and do not describe the current distribution.
 
 ---
 
@@ -160,9 +160,9 @@ transforming...
 rendering chunks...
 computing gzip size...
 dist/index.html                   1.51 kB │ gzip:   0.66 kB
+dist/assets/index-DukRHJjx.js   379.96 kB │ gzip: 107.69 kB
 dist/assets/index-Cs0TewMy.css   53.48 kB │ gzip:   8.92 kB
-dist/assets/index-DjppR-1j.js   379.71 kB │ gzip: 107.41 kB
-✓ built in 890ms
+✓ built in 1.73s
 ```
 
 ---
@@ -171,7 +171,7 @@ dist/assets/index-DjppR-1j.js   379.71 kB │ gzip: 107.41 kB
 
 1. **Deterministic Mock Boundary:**
    - The integration tests documented above run against in-memory HTTP and DNS mock controllers (`mockSafeBrowsingFetch`, `mockReconResolver`, `mockRedirectRequester`, `mockScreenshotFetch`).
-   - These tests prove that the backend API router, input validation pipelines, SSRF filters, error handling mechanisms, rate limiter bindings, and stream parsers behave according to specification under both normal and failure conditions.
+   - These tests verify the backend API router, input validation pipelines, local SSRF filters, connection-pinning helpers, error handling mechanisms, rate limiter bindings, and stream parsers for the covered mock scenarios.
    - These tests **do not** prove live external service availability (e.g., whether Google Safe Browsing v5 or Microlink are currently operating without incident on the public Internet).
 2. **Third-Party Quotas & Authentication in Production:**
    - In live production, Google Safe Browsing requires an active, unexpired Google Cloud API key (`GOOGLE_SAFE_BROWSING_API_KEY`) with the Web Risk or Safe Browsing APIs enabled and without IP or domain restrictions that conflict with the hosting infrastructure.

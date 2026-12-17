@@ -64,6 +64,9 @@ test('Target Test Case 2: https://example.com@192.0.2.1/login', () => {
   const authIndicator = assessment.indicators.find((i) => i.ruleNumber === 3);
   assert.ok(authIndicator);
   assert.ok(authIndicator.explanation.includes('192.0.2.1'));
+  assert.ok(!JSON.stringify(authIndicator).includes('example.com@'));
+  assert.ok(!JSON.stringify(authIndicator).includes('admin:pass'));
+  assert.match(authIndicator.evidence || '', /redacted/i);
 });
 
 test('Target Test Case 3: https://xn--e1afmkfd.example/login', () => {

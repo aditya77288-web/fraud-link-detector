@@ -528,7 +528,8 @@ test('Warning Engine Regression: Stronger independently detected phishing eviden
   assert.ok(authWarnAuthority);
   assert.equal(authWarnAuthority.severity, 'critical', 'Authority credentials must trigger critical severity');
   assert.equal(authWarnAuthority.title, 'High-Risk Phishing or Credential Theft Indicators');
-  assert.ok(authWarnAuthority.evidence.some((e) => e.includes('@')));
+  assert.ok(authWarnAuthority.evidence.some((e) => e.includes('credentials (redacted)')));
+  assert.ok(!authWarnAuthority.evidence.some((e) => e.includes('paypal.com@')));
 
   // 20b: Hostname-embedded brand/phishing keywords combined with deceptive deep subdomains
   const parsedDeep = parseUrl('https://login.paypal.account.evil.com/');

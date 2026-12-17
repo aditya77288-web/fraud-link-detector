@@ -1,5 +1,6 @@
 import { Lock, Unlock, Hash, CheckCircle2, Copy, Check, Globe } from 'lucide-react';
 import { ParsedUrlDetails } from '../utils/urlParser';
+import { redactSensitiveUrl } from '../utils/historyStorage';
 
 interface UrlStructurePanelProps {
   scannedResult: ParsedUrlDetails;
@@ -8,6 +9,9 @@ interface UrlStructurePanelProps {
 }
 
 export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStructurePanelProps) {
+  const safeDisplayUrl = redactSensitiveUrl(scannedResult.normalizedUrl);
+  const safeParsedUrl = new URL(safeDisplayUrl);
+  const safeParams = Array.from(safeParsedUrl.searchParams.entries());
   return (
     <>
             {/* 4. Scanned URL Display with Safe Copy */}
@@ -18,10 +22,10 @@ export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStruc
                 </span>
                 <button
                   type="button"
-                  onClick={() => onCopyUrl(scannedResult.normalizedUrl)}
+                  onClick={() => onCopyUrl(safeDisplayUrl)}
                   className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-blue-400 transition-colors cursor-pointer"
-                  title="Copy URL"
-                  aria-label="Copy inspected URL"
+                  title="Copy redacted URL"
+                  aria-label="Copy redacted inspected URL"
                 >
                   {copied ? (
                     <>
@@ -31,13 +35,13 @@ export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStruc
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>Copy link</span>
+                      <span>Copy redacted link</span>
                     </>
                   )}
                 </button>
               </div>
               <div className="font-mono text-sm text-blue-300 break-all select-all bg-slate-900/60 p-3 rounded-lg border border-slate-800/80">
-                {scannedResult.normalizedUrl}
+                {safeDisplayUrl}
               </div>
               <p className="text-[11px] text-slate-400 mt-2">
                 Note: This link is rendered safely as plain text and will not automatically execute or navigate.
@@ -103,11 +107,11 @@ export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStruc
                   <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
                     <span>Resource Path</span>
                     <span className="text-[11px] text-slate-400 font-mono">
-                      {scannedResult.pathname.length} chars
+                      {safeParsedUrl.pathname.length} chars
                     </span>
                   </div>
                   <div className="text-sm font-semibold font-mono text-slate-200 break-all">
-                    {scannedResult.pathname}
+                    {safeParsedUrl.pathname}
                   </div>
                   <p className="text-xs text-slate-400 mt-1">
                     Endpoint requested on host
@@ -147,10 +151,10 @@ export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStruc
             </div>
 
             {/* Query parameters list breakdown (if any) */}
-            {scannedResult.paramsList.length > 0 && (
+            {safeParams.length > 0 && (
               <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4">
                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-2">
-                  Parameters List ({scannedResult.paramsList.length})
+                  Parameters List ({safeParams.length})
                 </span>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs font-mono">
@@ -161,10 +165,10 @@ export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStruc
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60">
-                      {scannedResult.paramsList.map((param, i) => (
+                      {safeParams.map(([key, value], i) => (
                         <tr key={i} className="hover:bg-slate-900/40">
-                          <td className="py-2 pr-4 text-blue-400 font-semibold">{param.key}</td>
-                          <td className="py-2 text-slate-300 break-all">{param.value}</td>
+                          <td className="py-2 pr-4 text-blue-400 font-semibold">{key}</td>
+                          <td className="py-2 text-slate-300 break-all">{value}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -197,7 +201,7 @@ export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStruc
                 <li>
                   <span className="font-medium text-slate-200">Authority Credentials:</span>{' '}
                   {scannedResult.hasAuthorityCredentials
-                    ? `Credentials embedded in authority ("${scannedResult.username}@"). True destination host is "${scannedResult.hostname}".`
+                    ? `Credentials embedded in authority (redacted). True destination host is "${scannedResult.hostname}".`
                     : 'No embedded authority credentials.'}
                 </li>
                 <li>

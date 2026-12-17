@@ -42,6 +42,7 @@ flowchart TB
 
     subgraph OUTSIDE["External services and destinations · outside application control"]
         GOOGLE["Google Safe Browsing<br/>optional configuration"]
+        FEEDS["URLhaus / PhishTank<br/>optional configuration"]
         DNSNET["DNS infrastructure"]
         IANA["IANA RDAP bootstrap"]
         REGISTRY["RDAP registry"]
@@ -52,6 +53,7 @@ flowchart TB
     USER --> UI
     UI <-->|"Requested checks / structured results"| API
     SAFE <-->|"URL lookup"| GOOGLE
+    SAFE <-->|"Feed lookups"| FEEDS
     DNS <-->|"Hostname queries"| DNSNET
     RDAP -->|"Bootstrap lookup"| IANA
     RDAP -->|"Validated registry request<br/>1 MiB bootstrap / 512 KiB registry cap"| REGISTRY
@@ -87,11 +89,11 @@ flowchart TB
 | Boundary | Data crossing it | Controls and caveats |
 |---|---|---|
 | Browser → application API | Submitted URL and requested analysis | Input validation, request body limits, rate limiting, no-store API responses |
-| Application → Google Safe Browsing | Submitted URL, when configured | API key remains server-side; service can be unconfigured or unavailable |
+| Application → Google Safe Browsing / URLhaus / PhishTank | Submitted URL without authority credentials, when configured | API keys remain server-side; path and query remain in the submitted URL and may contain sensitive values; services can be unavailable |
 | Application → DNS infrastructure | Hostname | Bounded DNS operations and timeouts |
 | Application → IANA / RDAP registry | Domain and registry lookup requests | Destination validation, pinned outbound HTTPS connection, remote-address check, redirect revalidation, response byte limits |
 | Application → redirect destination | URL and each redirect target | Special-use IP checks, connection pinning to validated IPs, hop and time limits |
-| Application → screenshot provider | URL, only after the user requests a preview | Pre-flight DNS/IP checks; provider performs the actual page fetch and render on its own infrastructure |
+| Application → screenshot provider | Original URL, only after the user requests a preview | The provider receives path/query values and performs the actual page fetch and render on its own infrastructure; pre-flight checks cannot pin its connection |
 
 ## Security design notes
 

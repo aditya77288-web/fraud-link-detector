@@ -9,12 +9,14 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { ScreenshotClientState } from '../types/screenshot';
+import { redactSensitiveUrl } from '../utils/historyStorage';
 
 interface ScreenshotPreviewCardProps {
   targetUrl: string;
 }
 
 export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps) {
+  const safeDisplayUrl = redactSensitiveUrl(targetUrl);
   const [state, setState] = useState<ScreenshotClientState>({
     status: 'idle',
     data: null,
@@ -78,7 +80,7 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
             Rendered on a remote cloud browser. An untrusted page cannot infect your device through an image. However, visual appearance does not prove safety—phishing websites frequently mimic authentic brand login screens.
           </p>
           <p className="text-slate-400 text-[11px]">
-            Privacy Notice: Capturing a snapshot transmits this URL to an external rendering service (Microlink API), which may temporarily cache public page captures on its CDN.
+            Privacy Notice: Capturing a snapshot sends the URL, with authority credentials removed and its path/query retained, to Microlink. The provider may temporarily cache public page captures on its CDN. Do not submit private links or URLs containing access tokens.
           </p>
         </div>
       </div>
@@ -119,7 +121,7 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
           <div className="relative group rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner">
             <img
               src={state.data.imageDataUri}
-              alt={`Visual preview of ${targetUrl}`}
+              alt={`Visual preview of ${safeDisplayUrl}`}
               className="w-full max-h-[460px] object-cover object-top select-none"
               loading="lazy"
             />
@@ -191,7 +193,7 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
           <div className="relative max-w-5xl w-full max-h-[90vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
             <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/80">
               <div className="text-xs font-mono text-slate-300 truncate max-w-xl">
-                {targetUrl}
+                {safeDisplayUrl}
               </div>
               <button
                 type="button"
@@ -205,7 +207,7 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
             <div className="flex-1 overflow-auto p-4 bg-slate-950 flex justify-center items-start">
               <img
                 src={state.data.imageDataUri}
-                alt={`Expanded preview of ${targetUrl}`}
+                alt={`Expanded preview of ${safeDisplayUrl}`}
                 className="max-w-full h-auto rounded-lg shadow-lg select-none"
               />
             </div>

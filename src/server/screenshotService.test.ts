@@ -270,6 +270,29 @@ test('captureWebsiteScreenshot SSRF: Rejects provider image redirects instead of
   assert.equal(imageFetchOptions?.redirect, 'error');
 });
 
+test('captureWebsiteScreenshot pins image download to the preflight-validated address', async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  const metadataFetch: typeof fetch = async () => new Response(JSON.stringify({
+    data: { screenshot: { url: 'https://cdn.microlink.io/mock.jpg' } },
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  let pinnedAddress = '';
+  const pinnedFetcher = async (_url: URL, address: string): Promise<Response> => {
+    pinnedAddress = address;
+    return new Response(jpeg, { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+  };
+
+  const result = await captureWebsiteScreenshot(
+    'https://www.example.com/login',
+    undefined,
+    metadataFetch,
+    async (hostname) => hostname === 'cdn.microlink.io' ? ['93.184.216.34'] : ['93.184.216.35'],
+    pinnedFetcher
+  );
+
+  assert.equal(result.status, 200);
+  assert.equal(pinnedAddress, '93.184.216.34');
+});
+
 
 test('captureWebsiteScreenshot: Rejects oversized JSON metadata from the screenshot provider', async () => {
   const oversizedMetadata = JSON.stringify({ data: { screenshot: { url: 'https://cdn.microlink.io/image.jpg' } }, padding: 'x'.repeat(70 * 1024) });

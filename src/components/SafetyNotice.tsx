@@ -97,7 +97,7 @@ export function SafetyNotice() {
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                If an administrator has configured a server-side <code className="text-indigo-300 font-mono">GOOGLE_SAFE_BROWSING_API_KEY</code>, the backend queries the Google Safe Browsing v5 API to identify known malware and deceptive threat records. If unconfigured, this external lookup is skipped entirely, operating in offline structural heuristic mode.
+                When configured by the administrator, the submitted URL (with authority credentials removed but its path and query retained) is sent to Google Safe Browsing, URLhaus, or PhishTank for threat-feed checks. Provider availability depends on server credentials. Do not submit private links or URLs containing access tokens if you do not want their contents shared with configured providers.
               </p>
             </div>
           </div>
