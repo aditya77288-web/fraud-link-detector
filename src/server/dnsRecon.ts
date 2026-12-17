@@ -31,6 +31,15 @@ export function isSpecialUseIpv4(ip: string): boolean {
   if (a === 169 && b === 254) return true;
   // 100.64.0.0/10 - Carrier-Grade NAT / Shared Address Space (RFC 6598)
   if (a === 100 && b >= 64 && b <= 127) return true;
+  // Non-globally-reachable IANA special-purpose IPv4 ranges.
+  // 192.0.0.0/24 has two globally reachable anycast exceptions: .9 and .10.
+  if (a === 192 && b === 0 && parts[2] === 0 && parts[3] !== 9 && parts[3] !== 10) return true;
+  // Documentation ranges: TEST-NET-1, TEST-NET-2, and TEST-NET-3.
+  if (a === 192 && b === 0 && parts[2] === 2) return true;
+  if (a === 198 && b === 51 && parts[2] === 100) return true;
+  if (a === 203 && b === 0 && parts[2] === 113) return true;
+  // Deprecated 6to4 relay anycast block.
+  if (a === 192 && b === 88 && parts[2] === 99) return true;
   // 198.18.0.0/15 - Benchmarking (RFC 2544)
   if (a === 198 && (b === 18 || b === 19)) return true;
   // 0.0.0.0/8 - Current network
@@ -82,6 +91,67 @@ export function isSpecialUseIpv6(ip: string): boolean {
 
   // Multicast (ff00::/8)
   if (normalized.startsWith('ff')) return true;
+
+  // IANA special-purpose IPv6 blocks that are not globally reachable.
+  const inRange = (address: string, network: string, prefixLength: number): boolean => {
+    const toBigInt = (value: string): bigint | null => {
+      let input = value.toLowerCase().split('%')[0];
+      if (input.includes('.')) {
+        const separator = input.lastIndexOf(':');
+        const octets = input.slice(separator + 1).split('.').map(Number);
+        if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) {
+          return null;
+        }
+        const high = ((octets[0] << 8) | octets[1]).toString(16);
+        const low = ((octets[2] << 8) | octets[3]).toString(16);
+        input = `${input.slice(0, separator + 1)}${high}:${low}`;
+      }
+
+      const halves = input.split('::');
+      if (halves.length > 2) return null;
+      const left = halves[0] ? halves[0].split(':') : [];
+      const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+      const missing = 8 - left.length - right.length;
+      if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+      const groups = halves.length === 1 ? left : [...left, ...Array(missing).fill('0'), ...right];
+      if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+      return groups.reduce((result, group) => (result << 16n) | BigInt(parseInt(group, 16)), 0n);
+    };
+
+    const addressValue = toBigInt(address);
+    const networkValue = toBigInt(network);
+    if (addressValue === null || networkValue === null) return false;
+    const shift = BigInt(128 - prefixLength);
+    return (addressValue >> shift) === (networkValue >> shift);
+  };
+
+  if (
+    inRange(normalized, '64:ff9b:1::', 48) ||
+    inRange(normalized, '100::', 64) ||
+    inRange(normalized, '100:0:0:1::', 64) ||
+    inRange(normalized, '2001:db8::', 32) ||
+    inRange(normalized, '3fff::', 20) ||
+    inRange(normalized, '5f00::', 16)
+  ) {
+    return true;
+  }
+
+  // 2001::/23 is reserved for protocol assignments. Only the specific
+  // globally reachable allocations listed by IANA remain allowed.
+  if (inRange(normalized, '2001::', 23)) {
+    const globallyReachableExceptions = [
+      ['2001:1::1', 128],
+      ['2001:1::2', 128],
+      ['2001:1::3', 128],
+      ['2001:3::', 32],
+      ['2001:4:112::', 48],
+      ['2001:20::', 28],
+      ['2001:30::', 28],
+    ] as const;
+    if (!globallyReachableExceptions.some(([network, prefix]) => inRange(normalized, network, prefix))) {
+      return true;
+    }
+  }
 
   return false;
 }
