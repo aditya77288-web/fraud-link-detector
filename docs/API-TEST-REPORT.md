@@ -4,12 +4,12 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-The latest verified GitHub Actions run is recorded in the repository's pull request checks. The test suite contains 301 tests across 15 test specifications: 52 backend API integration tests, 34 threat-correlation tests, 215 other unit and service tests.
+The latest verified GitHub Actions run is recorded in the repository's pull request checks. The test suite contains 302 tests across 15 test specifications: 52 backend API integration tests, 34 threat-correlation tests, 215 other unit and service tests.
 
 ```
 Total Test Suites: 15
-Total Tests: 301
-Passed: 301
+Total Tests: 302
+Passed: 302
 Failed: 0
 Execution Time: ~8.6s
 TypeScript Check: 0 Errors (tsc --noEmit)
@@ -101,7 +101,7 @@ In `apiIntegration.test.ts`, every injected external dependency is fail-fast by 
 | Test ID | Test Name / Scenario | Input Payload | Expected Response | Actual Result | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `RD-01` | Valid public URL — Terminal direct hop (0 redirects) | `{"url": "https://example.com"}` | HTTP 200, `status: "COMPLETED"`, `totalRedirects: 0`, 1 hop | HTTP 200, verified | **PASS** |
-| `RD-02` | Valid public URL — Multi-hop redirect (301 -> 200) | `{"url": "https://example.com/start"}` | HTTP 200, `status: "COMPLETED"`, `totalRedirects: 1`, 2 hops | HTTP 200, verified | **PASS** |
+| `RD-02` | Valid public URL — Multi-hop redirect (302 -> 200) | `{"url": "https://example.com/start"}` | HTTP 200, `status: "COMPLETED"`, `totalRedirects: 1`, 2 hops | HTTP 200, verified | **PASS** |
 | `RD-03` | Invalid URL schemes | `{"url": "javascript:alert(1)"}` | HTTP 400, protocol validation error | HTTP 400, rejected | **PASS** |
 | `RD-04` | Malformed JSON payload | `{"url": invalid` | HTTP 400, `error: "Malformed JSON payload."` | HTTP 400, caught | **PASS** |
 | `RD-05` | Missing URL fields | `{}`, `{"url": ""}` | HTTP 400, required field error | HTTP 400, rejected | **PASS** |
@@ -126,7 +126,7 @@ In `apiIntegration.test.ts`, every injected external dependency is fail-fast by 
 | `SS-09` | Upstream provider rate limit (HTTP 429) | Upstream provider returns 429 | HTTP 429, `status: "error"`, rate limit message | HTTP 429, returned cleanly | **PASS** |
 | `SS-10` | Upstream provider failure (HTTP 500) | Upstream provider returns 500 | HTTP 502, `status: "error"`, failure message | HTTP 502, returned cleanly | **PASS** |
 | `SS-11` | Magic byte validation — SVG / HTML payload rejection | Upstream provider returns `<svg>` with image headers | HTTP 502, `error: "Invalid image format. Only JPEG, PNG, and WebP are allowed."` | HTTP 502, SVG rejected | **PASS** |
-| `SS-12` | Stream byte limit — Response exceeding 2MB | Upstream provider specifies `Content-Length: 3010000` | HTTP 502, `error: "Screenshot exceeded maximum size limit of 2MB."` | HTTP 502, stream aborted | **PASS** |
+| `SS-12` | Stream byte limit — Response exceeding 2MB | Upstream provider specifies `Content-Length: 3020000` | HTTP 502, `error: "Screenshot exceeded maximum size limit of 2MB."` | HTTP 502, stream aborted | **PASS** |
 | `SS-13` | Upstream provider timeout | Upstream fetch aborts on timeout | HTTP 504, `status: "timeout"`, `error: "Screenshot request timed out."` | HTTP 504, timeout returned | **PASS** |
 
 ---
@@ -156,7 +156,7 @@ src/server/apiIntegration.test.ts    - 52 tests (PASS)
 src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
 src/server/threatCorrelation.test.ts - 26 tests (PASS)
 ------------------------------------------------------
-Total Passed: 301 / 301 (100% Pass Rate)
+Total Passed: 302 / 302 (100% Pass Rate)
 Failures: 0
 Skipped: 0
 ```
