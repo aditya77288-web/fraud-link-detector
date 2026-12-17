@@ -369,7 +369,7 @@ export async function captureWebsiteScreenshot(
       declaredMime = imgRes.headers.get('content-type') || 'image/jpeg';
       try {
         imageBuffer = await readLimitedBuffer(imgRes, MAX_IMAGE_BUFFER_BYTES);
-      } catch (streamErr: unknown) {
+      } catch {
         clearTimeout(timeoutId);
         return {
           status: 502,
