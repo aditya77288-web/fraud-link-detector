@@ -1,5 +1,6 @@
 import {
   Globe,
+  HelpCircle,
   Lock,
   Unlock,
   Terminal,
