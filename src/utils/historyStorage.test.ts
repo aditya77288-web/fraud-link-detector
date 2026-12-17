@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { redactSensitiveUrl } from './historyStorage.js';
+import { loadScanHistory, redactSensitiveUrl } from './historyStorage.js';
 
 test('redactSensitiveUrl redacts sensitive query keys like token, password, and session', () => {
   const urlWithSecrets =
@@ -56,4 +56,48 @@ test('redactSensitiveUrl redacts opaque ticket, nonce, verification, and magic-l
     assert.ok(!redacted.includes(secret), `Sensitive value leaked: ${secret}`);
   }
   assert.ok(redacted.includes('campaign=spring'), 'Non-sensitive parameters should be preserved');
+});
+
+test('loadScanHistory redacts and persists secrets in entries created by older versions', () => {
+  const storageKey = 'fraud_link_detector_history_v1';
+  const legacySecret = 'legacy-ticket-secret-123';
+  let stored = JSON.stringify([{
+    id: 'legacy-entry',
+    displayUrl: `https://example.com/continue?ticket=${legacySecret}`,
+    hostname: 'example.com',
+    score: 12,
+    level: 'Low',
+    scannedAt: 'Dec 17, 2026 · 10:00 AM',
+    timestamp: 1,
+    indicatorsCount: 0,
+  }]);
+  const storage = {
+    getItem: (key: string) => key === storageKey ? stored : null,
+    setItem: (key: string, value: string) => { if (key === storageKey) stored = value; },
+    removeItem: (key: string) => { if (key === storageKey) stored = ''; },
+  };
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: storage },
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: storage,
+  });
+
+  try {
+    const history = loadScanHistory();
+    assert.equal(history.length, 1);
+    assert.ok(!history[0].displayUrl.includes(legacySecret));
+    assert.ok(!stored.includes(legacySecret), 'Legacy secret must be removed from persisted storage');
+    assert.ok(stored.includes('[REDACTED]') || stored.includes('%5BREDACTED%5D'));
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousLocalStorage) Object.defineProperty(globalThis, 'localStorage', previousLocalStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
 });
