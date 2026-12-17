@@ -481,7 +481,7 @@ Content-Type: application/json
     {
       "hopIndex": 1,
       "url": "https://bit.ly/example-target",
-      "statusCode": 302,
+      "statusCode": 301,
       "statusText": "Moved Permanently",
       "locationHeader": "https://example.com/landing",
       "resolvedIp": "67.199.248.10",
@@ -606,7 +606,7 @@ Local heuristic analysis works without external API keys. Safe Browsing and scre
 ```bash
 npm run dev
 ```
-Starts `tsx server.ts` with the Express API and Vite development middleware running on `http://localhost:3020`.
+Starts `tsx server.ts` with the Express API and Vite development middleware running on `http://localhost:3000`.
 
 ### 5. Production Build & Execution
 ```bash
@@ -662,7 +662,7 @@ Runtime configuration variables (the `.env.example` file contains the supported 
 
 | Variable | Required | Default | Feature Dependency & Behavioral Effect |
 |:---|:---:|:---:|:---|
-| `PORT` | Optional | `3020` | HTTP port on which the Express server listens. |
+| `PORT` | Optional | `3000` | HTTP port on which the Express server listens. |
 | `NODE_ENV` | Optional | `development` | Set to `production` when running the pre-compiled bundle from `dist/`. |
 | `TRUST_PROXY` | Optional | `false` | Controls Express reverse-proxy trust. Set to `1` only behind exactly one trusted proxy hop; use `false` when directly exposed. Incorrect settings can undermine IP-based rate limiting. |
 | `UPSTASH_REDIS_REST_URL` | Optional | None | HTTPS REST endpoint for shared IP-based rate limits. Without Upstash settings, rate limits use per-process memory and may vary across serverless instances. |
@@ -695,7 +695,7 @@ npm run build
 The repository currently defines **302 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
 - `src/utils/urlParser.test.ts` (6 tests): RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts` (9 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
-- `src/utils/historyStorage.test.ts` (5 tests): Local storage persistence, LRU bounds, token and credential redaction.
+- `src/utils/historyStorage.test.ts` (7 tests): Local storage persistence, LRU bounds, token and credential redaction.
 - `src/server.test.ts` (35 tests): Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
 - `src/utils/threatStates.test.ts` (12 tests): Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
 - `src/server/dnsRecon.test.ts` (39 tests): Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
@@ -707,7 +707,7 @@ The repository currently defines **302 test cases** across **15 dedicated test s
 - `src/server/vercelApi.test.ts` (18 tests): Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/threat-intel`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
 - `src/server/apiIntegration.test.ts` (52 tests): Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.
 - `src/utils/lookalikeEngine.test.ts` (15 tests): Brand impersonation, typosquatting (Damerau-Levenshtein), visual character substitutions (0/o, 1/l, rn/m), misleading subdomains, suspicious hyphenation, RFC 3492 Punycode decoding, mixed-script homoglyphs, non-Latin IDN false-positive exemptions, and Rule 11 risk scoring integration.
-- `src/server/threatCorrelation.test.ts` (26 tests): Multi-source threat correlation engine, URLhaus (abuse.ch) adapter, Google Safe Browsing v5 adapter, PhishTank community feed adapter, consensus resolution, conflicting intelligence detection, provider timeout isolation, infrastructure correlation (newly registered domains, ultra-recent domains <= 7 days, NXDOMAIN, direct numeric IPs), score boundary invariants, and POST /api/threat-intel HTTP endpoint integration.
+- `src/server/threatCorrelation.test.ts` (34 tests): Multi-source threat correlation engine, URLhaus (abuse.ch) adapter, Google Safe Browsing v5 adapter, PhishTank community feed adapter, consensus resolution, conflicting intelligence detection, provider timeout isolation, infrastructure correlation (newly registered domains, ultra-recent domains <= 7 days, NXDOMAIN, direct numeric IPs), score boundary invariants, and POST /api/threat-intel HTTP endpoint integration.
 
 ---
 
