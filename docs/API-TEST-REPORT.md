@@ -101,7 +101,7 @@ In `apiIntegration.test.ts`, every injected external dependency is fail-fast by 
 | Test ID | Test Name / Scenario | Input Payload | Expected Response | Actual Result | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `RD-01` | Valid public URL — Terminal direct hop (0 redirects) | `{"url": "https://example.com"}` | HTTP 200, `status: "COMPLETED"`, `totalRedirects: 0`, 1 hop | HTTP 200, verified | **PASS** |
-| `RD-02` | Valid public URL — Multi-hop redirect (302 -> 200) | `{"url": "https://example.com/start"}` | HTTP 200, `status: "COMPLETED"`, `totalRedirects: 1`, 2 hops | HTTP 200, verified | **PASS** |
+| `RD-02` | Valid public URL — Multi-hop redirect (301 -> 200) | `{"url": "https://example.com/start"}` | HTTP 200, `status: "COMPLETED"`, `totalRedirects: 1`, 2 hops | HTTP 200, verified | **PASS** |
 | `RD-03` | Invalid URL schemes | `{"url": "javascript:alert(1)"}` | HTTP 400, protocol validation error | HTTP 400, rejected | **PASS** |
 | `RD-04` | Malformed JSON payload | `{"url": invalid` | HTTP 400, `error: "Malformed JSON payload."` | HTTP 400, caught | **PASS** |
 | `RD-05` | Missing URL fields | `{}`, `{"url": ""}` | HTTP 400, required field error | HTTP 400, rejected | **PASS** |
@@ -126,7 +126,7 @@ In `apiIntegration.test.ts`, every injected external dependency is fail-fast by 
 | `SS-09` | Upstream provider rate limit (HTTP 429) | Upstream provider returns 429 | HTTP 429, `status: "error"`, rate limit message | HTTP 429, returned cleanly | **PASS** |
 | `SS-10` | Upstream provider failure (HTTP 500) | Upstream provider returns 500 | HTTP 502, `status: "error"`, failure message | HTTP 502, returned cleanly | **PASS** |
 | `SS-11` | Magic byte validation — SVG / HTML payload rejection | Upstream provider returns `<svg>` with image headers | HTTP 502, `error: "Invalid image format. Only JPEG, PNG, and WebP are allowed."` | HTTP 502, SVG rejected | **PASS** |
-| `SS-12` | Stream byte limit — Response exceeding 2MB | Upstream provider specifies `Content-Length: 3020000` | HTTP 502, `error: "Screenshot exceeded maximum size limit of 2MB."` | HTTP 502, stream aborted | **PASS** |
+| `SS-12` | Stream byte limit — Response exceeding 2MB | Upstream provider specifies `Content-Length: 3000000` | HTTP 502, `error: "Screenshot exceeded maximum size limit of 2MB."` | HTTP 502, stream aborted | **PASS** |
 | `SS-13` | Upstream provider timeout | Upstream fetch aborts on timeout | HTTP 504, `status: "timeout"`, `error: "Screenshot request timed out."` | HTTP 504, timeout returned | **PASS** |
 
 ---
@@ -142,7 +142,7 @@ npm test
 ```
 src/utils/urlParser.test.ts          - 6 tests  (PASS)
 src/utils/riskEngine.test.ts         - 9 tests  (PASS)
-src/utils/historyStorage.test.ts     - 5 tests  (PASS)
+src/utils/historyStorage.test.ts     - 7 tests  (PASS)
 src/server.test.ts                   - 35 tests (PASS)
 src/utils/threatStates.test.ts       - 12 tests (PASS)
 src/server/dnsRecon.test.ts          - 39 tests (PASS)
@@ -154,7 +154,7 @@ src/utils/warningEngine.test.ts      - 21 tests (PASS)
 src/server/vercelApi.test.ts         - 18 tests (PASS)
 src/server/apiIntegration.test.ts    - 52 tests (PASS)
 src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
-src/server/threatCorrelation.test.ts - 26 tests (PASS)
+src/server/threatCorrelation.test.ts - 34 tests (PASS)
 ------------------------------------------------------
 Total Passed: 302 / 302 (100% Pass Rate)
 Failures: 0
