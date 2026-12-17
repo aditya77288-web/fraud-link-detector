@@ -419,7 +419,7 @@ export async function inspectRedirectChain(
           statusMessage = `Hop ${hopIndex + 1} timed out after ${hopTimeout / 1000} seconds.`;
         } else {
           status = 'NETWORK_ERROR';
-          statusMessage = `Network error connecting to destination host: ${errorMsg}`;
+          statusMessage = 'Network error connecting to destination host. Technical details were omitted.';
         }
 
         hops.push({
@@ -501,7 +501,7 @@ export async function inspectRedirectChain(
       nextUrlObj = new URL(locationStr, currentUrlObj.toString());
     } catch {
       status = 'NETWORK_ERROR';
-      statusMessage = `Invalid Location header returned at hop ${hopIndex}: "${locationStr}".`;
+      statusMessage = `Invalid Location header returned at hop ${hopIndex}; destination details were omitted.`;
       break;
     }
 

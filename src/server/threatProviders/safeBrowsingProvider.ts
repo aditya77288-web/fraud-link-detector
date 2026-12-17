@@ -16,7 +16,10 @@ export class SafeBrowsingProvider implements ThreatProvider {
     const apiKey = options?.apiKey ?? process.env.GOOGLE_SAFE_BROWSING_API_KEY;
 
     try {
-      const result = await querySafeBrowsing(url, apiKey, options?.fetchFn);
+      const result = await querySafeBrowsing(url, apiKey, options?.fetchFn, {
+        signal: options?.signal,
+        timeoutMs: options?.timeoutMs,
+      });
       const responseTimeMs = Date.now() - startTime;
 
       if (!result.body.configured || result.body.status === 'unconfigured') {
@@ -78,7 +81,10 @@ export class SafeBrowsingProvider implements ThreatProvider {
       };
     } catch (err: unknown) {
       const responseTimeMs = Date.now() - startTime;
-      const errorMsg = err instanceof Error ? err.message : 'Unknown error during Safe Browsing check.';
+      const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      const errorMsg = isTimeout
+        ? 'Safe Browsing request timed out.'
+        : 'Safe Browsing request failed. Technical details were omitted.';
       return {
         providerId: this.id,
         providerName: this.name,

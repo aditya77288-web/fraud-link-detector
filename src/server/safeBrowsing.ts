@@ -95,8 +95,7 @@ export function validateThreatCheckUrl(rawInput: unknown): UrlValidationResult {
  * Rate limit requests by client IP. Use Upstash Redis when configured for shared
  * counters across instances; otherwise fall back to a bounded local counter.
  */
-export function createRateLimiter(maxRequests = 60, windowMs = 60000) {
-  const maxClientRecords = 10000;
+export function createRateLimiter(maxRequests = 60, windowMs = 60000, maxClientRecords = 10000) {
   const clients = new Map<string, { count: number; resetTime: number }>();
   const redisUrlValue = process.env.UPSTASH_REDIS_REST_URL;
   const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -170,8 +169,10 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000) {
     const clientRecord = clients.get(clientIp);
     if (!clientRecord || now > clientRecord.resetTime) {
       if (clients.size >= maxClientRecords) {
+        // Only expired records are safe to evict. Removing active records here
+        // would let a stream of new IPs reset other clients' rate-limit counters.
         for (const [ip, record] of clients.entries()) {
-          if (now > record.resetTime || record.count < maxRequests) clients.delete(ip);
+          if (now > record.resetTime) clients.delete(ip);
           if (clients.size < maxClientRecords) break;
         }
       }
@@ -316,7 +317,8 @@ function isProtobufContentType(contentType: string | null): boolean {
 export async function querySafeBrowsing(
   sanitizedUrl: string,
   apiKey?: string,
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<{ status: number; body: ThreatCheckResult }> {
   // If key is not configured, return an unconfigured fallback without erroring or inventing data
   if (!apiKey || !apiKey.trim()) {
@@ -335,11 +337,24 @@ export async function querySafeBrowsing(
   endpointUrl.searchParams.append('key', apiKey.trim());
   const endpoint = endpointUrl.toString();
 
+  const controller = new AbortController();
+  const timeoutMs = options?.timeoutMs ?? 5000;
+  const onAbort = () => controller.abort(options?.signal?.reason);
+  if (options?.signal?.aborted) {
+    controller.abort(options.signal.reason);
+  } else {
+    options?.signal?.addEventListener('abort', onAbort, { once: true });
+  }
+  const timeoutId = setTimeout(
+    () => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+    timeoutMs
+  );
+
   try {
     const response = await fetchFn(endpoint, {
       method: 'GET',
       headers: { Accept: 'application/x-protobuf' },
-      signal: AbortSignal.timeout(5000), // 5-second timeout
+      signal: controller.signal,
     });
 
     const returnUnavailable = (): { status: number; body: ThreatCheckResult } => ({
@@ -484,7 +499,9 @@ export async function querySafeBrowsing(
     const isTimeout =
       err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
     const errorCategory = isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR';
-    console.error(`Google Safe Browsing diagnostic classification [${errorCategory}]:`, err instanceof Error ? err.message : 'Unknown error');
+    // Transport errors can include the full request URL, including the API key.
+    // Log only the classification; never reflect raw exception text into server logs.
+    console.error(`Google Safe Browsing diagnostic classification [${errorCategory}]: request failed; details omitted`);
 
     return {
       status: isTimeout ? 504 : 502,
@@ -496,5 +513,8 @@ export async function querySafeBrowsing(
           : 'Threat intelligence service is temporarily unavailable.',
       },
     };
+  } finally {
+    clearTimeout(timeoutId);
+    options?.signal?.removeEventListener('abort', onAbort);
   }
 }

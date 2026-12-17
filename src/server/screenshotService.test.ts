@@ -52,9 +52,11 @@ test('captureWebsiteScreenshot Validation: Rejects malformed and unsupported pro
 // 5. Successful Visual Capture (Mocked Upstream Fetch)
 test('captureWebsiteScreenshot: Returns base64 data URI and metadata on successful snapshot', async () => {
   const dummyPixel = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+  let providerRequestUrl = '';
   const mockFetch: typeof fetch = async (url) => {
     const urlStr = String(url);
-    if (urlStr.includes('api.microlink.io')) {
+    if (!providerRequestUrl) providerRequestUrl = urlStr;
+    if (new URL(urlStr).hostname === 'api.microlink.io') {
       return new Response(
         JSON.stringify({
           status: 'success',
@@ -86,10 +88,34 @@ test('captureWebsiteScreenshot: Returns base64 data URI and metadata on successf
 
   assert.equal(result.status, 200);
   assert.equal(result.body.status, 'success');
+  assert.equal(new URL(providerRequestUrl).hostname, 'api.microlink.io');
   assert.ok(result.body.imageDataUri?.startsWith('data:image/jpeg;base64,'));
   assert.equal(result.body.viewport?.width, 1280);
   assert.equal(result.body.viewport?.height, 800);
   assert.ok(result.body.capturedAt);
+});
+
+test('captureWebsiteScreenshot: Uses the authenticated Microlink endpoint when an API key is configured', async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  let providerRequestUrl = '';
+  let providerRequestHeaders: Headers | undefined;
+  const mockFetch: typeof fetch = async (url, options) => {
+    providerRequestUrl = String(url);
+    providerRequestHeaders = new Headers(options?.headers);
+    return new Response(jpeg, { status: 200, headers: { 'Content-Type': 'image/jpeg' } });
+  };
+
+  const result = await captureWebsiteScreenshot(
+    'https://www.example.com/login',
+    '  test-microlink-key  ',
+    mockFetch,
+    publicTestResolver
+  );
+
+  assert.equal(result.status, 200);
+  assert.equal(result.body.status, 'success');
+  assert.equal(new URL(providerRequestUrl).hostname, 'pro.microlink.io');
+  assert.equal(providerRequestHeaders?.get('x-api-key'), 'test-microlink-key');
 });
 
 // 6. Upstream Timeout Handling
@@ -220,7 +246,7 @@ test('captureWebsiteScreenshot: Aborts responses exceeding maximum allowed size 
 
   assert.equal(result.status, 502);
   assert.equal(result.body.status, 'error');
-  assert.ok(result.body.error?.includes('maximum size limit'));
+  assert.ok(result.body.error?.includes('invalid or oversized image response'));
 });
 
 

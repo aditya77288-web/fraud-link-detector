@@ -93,11 +93,11 @@ export function SafetyNotice() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-white">External Threat Intelligence</span>
                 <span className="text-[10px] font-mono text-indigo-300 bg-indigo-950/80 border border-indigo-800/80 px-1.5 py-0.2 rounded">
-                  Optional Google Safe Browsing
+                  Optional threat feeds
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                If an administrator has configured a server-side <code className="text-indigo-300 font-mono">GOOGLE_SAFE_BROWSING_API_KEY</code>, the backend queries the Google Safe Browsing v5 API to identify known malware and deceptive threat records. If unconfigured, this external lookup is skipped entirely, operating in offline structural heuristic mode.
+                When configured by the administrator, the backend sends the submitted URL to Google Safe Browsing v5, URLhaus, and/or PhishTank for reputation checks. These are third-party services: the URL path and query string may contain private identifiers or tokens. Google Safe Browsing requests remove embedded username/password credentials, but query values are not universally stripped; URLhaus and PhishTank receive the submitted URL in their lookup request. A provider without its required server-side key is skipped.
               </p>
             </div>
           </div>
@@ -115,7 +115,7 @@ export function SafetyNotice() {
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Website screenshot previews are strictly on-demand. An external rendering service (Microlink API) is contacted <em>only</em> when you explicitly click &ldquo;Capture Visual Preview&rdquo;. Rendered image buffers are streamed ephemerally to your browser without being saved to server disk. The external provider may temporarily cache public page captures on its CDN.
+                Website screenshot previews are strictly on-demand. When you click &ldquo;Capture Visual Preview&rdquo;, the target URL is sent to the external Microlink rendering service, which fetches the page on its infrastructure. The provider may temporarily cache public page captures on its CDN.
               </p>
             </div>
           </div>
@@ -134,7 +134,7 @@ export function SafetyNotice() {
               </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Your recent scan history (capped at 10 items) is retained exclusively on your device inside browser <code className="text-cyan-300 font-mono">localStorage</code>. Sensitive URL query parameters (such as tokens, session keys, and passwords) are automatically redacted before storage. Scan history is never transmitted to or synchronized with remote servers, and can be permanently deleted at any moment via the &ldquo;Clear History&rdquo; button.
+              Your recent scan history (capped at 10 items) is retained exclusively on your device inside browser <code className="text-cyan-300 font-mono">localStorage</code>. Sensitive URL values are redacted before storage, but pattern-based redaction cannot identify every possible secret format. Scan history is not uploaded or synchronized as a history record; this is separate from URLs sent to enabled analysis providers when you request those checks. You can delete local history via the &ldquo;Clear History&rdquo; button.
             </p>
           </div>
         </div>
@@ -143,7 +143,7 @@ export function SafetyNotice() {
         <div className="pt-2 border-t border-slate-800/80 flex items-center gap-2 text-[11px] text-slate-400">
           <Info className="w-3.5 h-3.5 text-blue-400 shrink-0" aria-hidden="true" />
           <span>
-            We do not sell data, track user identities, or store submitted URLs on remote databases. All remote lookups are purpose-specific, ephemeral, and protected by SSRF controls.
+            Do not submit private password-reset links, invitation links, session URLs, or other URLs containing secrets. Enabled reputation and screenshot providers receive the URL data needed for their requested checks; review their privacy terms before use.
           </span>
         </div>
       </div>
