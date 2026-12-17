@@ -96,9 +96,14 @@ export class UrlhausProvider implements ThreatProvider {
 
       if (data.query_status === 'ok') {
         const threatType = data.threat || 'malware_url';
+        const feedUrlStatus = data.url_status === 'online' || data.url_status === 'offline'
+          ? data.url_status
+          : 'not specified';
         const evidence: string[] = [
-          `URLhaus (abuse.ch) verified this URL as an active malware distribution source (${threatType}).`,
-          `URL status in feed: ${data.url_status || 'online'}.`,
+          `URLhaus (abuse.ch) lists this URL as a malware distribution source (${threatType}).`,
+          feedUrlStatus === 'offline'
+            ? 'URL status in feed: offline. This does not establish that the destination is currently serving malware.'
+            : `URL status in feed: ${feedUrlStatus}.`,
         ];
 
         if (Array.isArray(data.tags) && data.tags.length > 0) {
