@@ -47,3 +47,13 @@ test('redactSensitiveUrl removes token-like path segments and values after sensi
   assert.ok(!redacted.includes('signature'));
   assert.ok(redacted.includes('[REDACTED]') || redacted.includes('%5BREDACTED%5D'));
 });
+
+test('redactSensitiveUrl redacts opaque ticket, nonce, verification, and magic-link query values', () => {
+  const url = 'https://example.com/continue?ticket=ticket-12345&nonce=nonce-67890&verification=verify-abc123&magic=magic-xyz789&campaign=spring';
+  const redacted = redactSensitiveUrl(url);
+
+  for (const secret of ['ticket-12345', 'nonce-67890', 'verify-abc123', 'magic-xyz789']) {
+    assert.ok(!redacted.includes(secret), `Sensitive value leaked: ${secret}`);
+  }
+  assert.ok(redacted.includes('campaign=spring'), 'Non-sensitive parameters should be preserved');
+});
