@@ -254,6 +254,52 @@ test('SSRF Protection: Rejects Carrier-Grade NAT (100.64.0.0/10) and Benchmark (
   assert.equal(isSpecialUseIpv4('198.19.255.254'), true);
 });
 
+// 15. IANA non-globally-reachable special-purpose ranges
+test('SSRF Protection: Rejects additional IANA non-globally-reachable IPv4 and IPv6 ranges', () => {
+  // IPv4 special-purpose and documentation blocks; preserve the two
+  // globally reachable exceptions inside 192.0.0.0/24.
+  for (const address of [
+    '192.0.0.1',
+    '192.0.0.8',
+    '192.0.0.170',
+    '192.0.2.1',
+    '192.88.99.1',
+    '198.51.100.1',
+    '203.0.113.1',
+  ]) {
+    assert.equal(isSpecialUseIpv4(address), true, address);
+  }
+  assert.equal(isSpecialUseIpv4('192.0.0.9'), false);
+  assert.equal(isSpecialUseIpv4('192.0.0.10'), false);
+  assert.equal(isSpecialUseIpv4('192.31.196.1'), false);
+
+  // IPv6 special-purpose blocks that are not globally reachable.
+  for (const address of [
+    '64:ff9b:1::1',
+    '100::1',
+    '100:0:0:1::1',
+    '2001:2::1',
+    '2001:db8::1',
+    '3fff::1',
+    '5f00::1',
+  ]) {
+    assert.equal(isSpecialUseIpv6(address), true, address);
+  }
+
+  // Keep the globally reachable IANA allocations inside 2001::/23 allowed.
+  for (const address of [
+    '2001:1::1',
+    '2001:1::2',
+    '2001:1::3',
+    '2001:3::1',
+    '2001:4:112::1',
+    '2001:20::1',
+    '2001:30::1',
+  ]) {
+    assert.equal(isSpecialUseIpv6(address), false, address);
+  }
+});
+
 // 15. SSRF Protection: IPv4-compatible IPv6 notation
 test('SSRF Protection: Rejects IPv4-compatible IPv6 notation with private addresses', () => {
   assert.equal(isSpecialUseIpv6('::127.0.0.1'), true);
