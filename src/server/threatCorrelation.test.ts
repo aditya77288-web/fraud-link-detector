@@ -511,6 +511,26 @@ test('Scenario 18a: UrlhausProvider sends Auth-Key and parses threat response co
   assert.ok(result.evidence.some((e) => e.includes('exe, trojan')));
 });
 
+test('UrlhausProvider does not describe an offline feed indicator as currently active', async () => {
+  const provider = new UrlhausProvider();
+  const result = await provider.checkUrl('https://offline-malware.example/payload', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: async () => new Response(
+      JSON.stringify({
+        query_status: 'ok',
+        threat: 'malware_download',
+        url_status: 'offline',
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    ),
+  });
+
+  assert.equal(result.status, 'threat_detected');
+  assert.ok(result.evidence.some((item) => item.includes('URL status in feed: offline')));
+  assert.ok(result.evidence.some((item) => item.includes('does not establish') && item.includes('currently serving malware')));
+  assert.ok(result.evidence.every((item) => !item.includes('active malware distribution source')));
+});
+
 test('Scenario 18b: UrlhausProvider parses clean no_results correctly', async () => {
   const mockFetch: typeof fetch = async () => {
     return new Response(
