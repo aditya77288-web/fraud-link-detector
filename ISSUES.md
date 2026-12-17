@@ -1,17 +1,19 @@
 # Repository Issue Register
 
-Reviewed branch: `main` at `7cedf743188668ea0537fe03fe61e3804110c0ca`
-Remediation branch: `review/repository-audit-remediation`
+Reviewed base: `main` at `2caee527f779ce60474a924d7c82666c3e3d1a57`
+Remediation branch: `fix/threat-provider-timeout-propagation` (draft PR #8)
 Review date: 2026-12-17
 
-This register separates source-confirmed findings from claims that require execution, credentials, or deployment access. Statuses reflect evidence available through GitHub source inspection; no local test runner or build was available during this pass.
+This register separates source-confirmed findings from risks that require credentials, production configuration, or deployment access. Source changes on the remediation branch were verified by GitHub Actions run #79: 300 tests passed, TypeScript check passed, and production build passed. Live third-party provider verification and deployment-specific security validation remain outstanding.
 
 ## Confirmed findings
 
 | ID | Title | Category | Severity | Status | Affected files | Evidence | Impact | Recommended fix | Acceptance criteria |
 |---|---|---|---|---|---|---|---|---|---|
 | BUG-001 | HelpCircle used without import | Bug / build | High | Fixed and verified | `src/components/ScanResultsSection.tsx` | Component references `HelpCircle` in its unavailable-state badge and header, but the lucide-react import list omitted it. Added the import in commit `133c8cec1a95b88e6ef6cfa322b876436e966b0e`. | TypeScript compilation fails with TS2304. | Import the icon from lucide-react. | GitHub Actions run #74 passed the automated test suite, TypeScript check, and production build. |
-| VER-001 | Remediation branch CI verification | Verification gap | Medium | Fixed | `.github/workflows/ci.yml`, package scripts | GitHub Actions run #74 for head `225ed02993adb5bd54dd2a1620655d3e5cd32dcb` completed successfully. Automated tests, TypeScript check, and production build succeeded. | Branch change has passing automated verification. | Preserve CI as a required check. | Run #74 completed successfully on the remediation head. |
+| BUG-002 | Safe Browsing provider did not propagate caller timeout and cancellation | Reliability defect | Medium | Fixed and verified | `src/server/threatProviders/safeBrowsingProvider.ts`, `src/server/safeBrowsing.ts` | Provider called `querySafeBrowsing()` without the `signal` or `timeoutMs` supplied by the correlation engine; the query used a separate fixed timeout. | A provider could exceed the correlation engine's intended deadline, and cancellation was not consistently propagated. | Forward the provider options and enforce the timeout across fetch and response-body consumption. | Regression test confirms a supplied 10 ms timeout aborts the Safe Browsing request; CI run #79 passed. |
+| BUG-003 | URLhaus and PhishTank timeouts ended when response headers arrived | Reliability defect | Medium | Fixed and verified | `src/server/threatProviders/urlhausProvider.ts`, `src/server/threatProviders/phishtankProvider.ts` | Both providers cleared their timeout immediately after `fetchFn()` returned, before `response.json()` completed. | A stalled or slow response body could continue beyond the provider timeout. | Use a combined abort signal whose timeout remains active while the response body is consumed. | Regression tests simulate stalled response parsing for both providers; CI run #79 passed. |
+| VER-001 | Remediation branch CI verification | Verification gap | Medium | Fixed and verified | `.github/workflows/ci.yml`, package scripts | GitHub Actions run #79 for head `d6bbf1287bab373f8342c6f231baeef9bae7c311` completed successfully. | The timeout fixes have passing automated verification. | Preserve CI as a required check. | Run #79 passed all 300 tests, TypeScript check, and production build. |
 
 ## Potential risks requiring validation
 
@@ -28,7 +30,7 @@ These items were not represented as confirmed defects without direct reproducibl
 
 | ID | Title | Category | Severity | Status | Affected files | Evidence | Impact | Recommended fix | Acceptance criteria |
 |---|---|---|---|---|---|---|---|---|---|
-| VER-002 | Historical test count and report claims need execution-based reconciliation | Documentation / verification | Low | Needs Verification | `README.md`, `docs/API-TEST-REPORT.md` | Audit reports a mismatch, but current test execution was not available in this session. | Readers may rely on stale verification claims. | Run current test script, record date and commit, reconcile counts/suites. | Report matches actual command output and identifies commit. |
+| VER-002 | Historical test count and report claims need execution-based reconciliation | Documentation / verification | Low | Fixed and verified | `README.md`, `docs/API-TEST-REPORT.md` | Current CI run #79 reports 300 passing tests across 15 test specifications; README and API test report were updated to 300. | Stale counts could mislead readers. | Keep documented totals synchronized with CI output. | Both documents state 300 tests; run #79 passed 300 with 0 failures. |
 | TEST-001 | Live provider compatibility is not established by mocked tests | Testing gap | Informational | Needs Verification | `src/server/threatProviders/*`, `src/server/screenshotService.ts` | No live credentials or authorized external integration execution was available. | Provider response changes or quota behavior may go unnoticed. | Add opt-in controlled integration procedure; never claim live verification without running it. | Documented run with explicit credential/config preconditions and sanitized evidence. |
 | DET-001 | Detection accuracy is not established by unit-test count | Testing gap | Informational | Needs Verification | `src/utils/riskEngine.ts`, `src/utils/lookalikeEngine.ts` | No labeled evaluation dataset was inspected or run. | Scores could be misinterpreted as measured performance. | Create labeled validation set and report false-positive/negative metrics separately. | Reproducible evaluation with held-out data and documented limitations. |
 
@@ -38,6 +40,9 @@ Optional roadmap items from the supplied audit (report export, image sharing, fa
 
 ## Verification performed
 
-- GitHub source inspection on `main` at `7cedf743188668ea0537fe03fe61e3804110c0ca`.
-- Fixed the missing icon import on the feature branch.
-- Tests, TypeScript, lint, and production build have **not** been run in a local checkout.
+- GitHub source inspection on `main` at `2caee527f779ce60474a924d7c82666c3e3d1a57`.
+- Fixed and regression-tested Safe Browsing timeout propagation and URLhaus/PhishTank response-body timeout handling on `fix/threat-provider-timeout-propagation`.
+- Updated README and API test report to 300 tests across 15 test specifications.
+- GitHub Actions run #79 passed: 300 tests, `npm run lint` (configured as `tsc --noEmit`), and `npm run build`.
+- No standalone ESLint command was run; the project script named `lint` only performs TypeScript checking.
+- No live third-party API checks, production deployment tests, or independent penetration test were performed.
