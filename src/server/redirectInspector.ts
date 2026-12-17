@@ -419,7 +419,7 @@ export async function inspectRedirectChain(
           statusMessage = `Hop ${hopIndex + 1} timed out after ${hopTimeout / 1000} seconds.`;
         } else {
           status = 'NETWORK_ERROR';
-          statusMessage = `Network error connecting to destination host: ${errorMsg}`;
+          statusMessage = 'Network error connecting to destination host. Technical details were omitted.';
         }
 
         hops.push({
