@@ -499,7 +499,9 @@ export async function querySafeBrowsing(
     const isTimeout =
       err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
     const errorCategory = isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR';
-    console.error(`Google Safe Browsing diagnostic classification [${errorCategory}]:`, err instanceof Error ? err.message : 'Unknown error');
+    // Transport errors can include the full request URL, including the API key.
+    // Log only the classification; never reflect raw exception text into server logs.
+    console.error(`Google Safe Browsing diagnostic classification [${errorCategory}]: request failed; details omitted`);
 
     return {
       status: isTimeout ? 504 : 502,
