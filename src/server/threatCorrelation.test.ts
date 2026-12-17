@@ -215,7 +215,7 @@ test('Scenario 6: Provider network/HTTP failure is handled gracefully as unavail
   assert.equal(report.assessment, 'Partially Available');
   const failingResult = report.providers.find((p) => p.providerId === 'failing_provider');
   assert.equal(failingResult?.status, 'unavailable');
-  assert.ok(failingResult?.error?.includes('ECONNREFUSED'));
+  assert.equal(failingResult?.error, 'Provider request failed. Technical details were omitted.');
 });
 
 test('Scenario 7: Unconfigured provider is excluded from active score calculations', async () => {
