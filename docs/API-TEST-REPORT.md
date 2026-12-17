@@ -4,13 +4,13 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-The latest completed passing GitHub Actions run is #118 on commit `971d1a88e4acd58c5249902b767ee3cdba8237b9` (308 tests). The current branch adds one URLhaus regression test; the expected total is 309 tests across 15 test specifications, including 35 threat-correlation tests. CI verification of the current revision is pending.
+GitHub Actions run #125 passed on branch commit `5802ff19208059680f0a94d69681e976a1086905`: 309 tests passed, TypeScript check passed, and production build passed. The 309 tests include 35 threat-correlation tests.
 
 ```
 Total Test Suites: 15
-Latest verified run #118: 308 passed, 0 failed.
-Current expected total: 309 tests (CI pending).
-TypeScript Check and Production Build: passed on run #118; current revision pending verification.
+Latest verified run #125: 309 passed, 0 failed.
+TypeScript Check: passed (`tsc --noEmit`).
+Production Build: passed (`vite build`).
 ```
 
 ---
