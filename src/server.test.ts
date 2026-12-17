@@ -408,6 +408,8 @@ test('API Security Headers: Endpoints include protective headers and Cache-Contr
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(response.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
+  assert.equal(response.headers.get('x-powered-by'), null);
   assert.equal(response.headers.get('cache-control'), 'no-store');
 
   const reconRes = await fetch(`${SERVER_BASE}/api/recon`, {
