@@ -73,6 +73,22 @@ test('Scenario 1: Clean URL across all providers produces No Known Threat Record
   assert.equal(report.disclaimer, THREAT_INTEL_DISCLAIMER);
 });
 
+test('Correlation engine omits raw provider exception details from report fields', async () => {
+  const secret = 'https://provider.example/check?api_key=provider-secret-456';
+  const failingProvider = createMockProvider('failing', 'Failing Provider', async () => {
+    throw new Error(secret);
+  });
+
+  const report = await correlateThreatIntelligence('https://example.com', {
+    providers: [failingProvider],
+  });
+
+  assert.equal(report.providers[0].status, 'unavailable');
+  assert.equal(report.providers[0].error, 'Provider request failed. Technical details were omitted.');
+  assert.ok(!JSON.stringify(report.providers[0]).includes('provider-secret-456'));
+  assert.ok(!JSON.stringify(report.providers[0]).includes('provider.example'));
+});
+
 test('Scenario 2: Single authoritative provider detects threat produces High-Risk Intelligence Match', async () => {
   const mockUrlhaus = createMockProvider('urlhaus', 'URLhaus (abuse.ch)', {
     status: 'threat_detected',
@@ -509,6 +525,21 @@ test('Scenario 18a: UrlhausProvider sends Auth-Key and parses threat response co
   assert.equal(result.rawReference, 'https://urlhaus.abuse.ch/url/999/');
   assert.ok(result.evidence.some((e) => e.includes('malware_download')));
   assert.ok(result.evidence.some((e) => e.includes('exe, trojan')));
+});
+
+test('UrlhausProvider omits raw transport exception details', async () => {
+  const provider = new UrlhausProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: async () => {
+      throw new Error('request failed https://urlhaus.example/?token=urlhaus-secret-789');
+    },
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.error, 'URLhaus request failed. Technical details were omitted.');
+  assert.ok(!JSON.stringify(result).includes('urlhaus-secret-789'));
+  assert.ok(!JSON.stringify(result).includes('urlhaus.example'));
 });
 
 test('UrlhausProvider does not describe an offline feed indicator as currently active', async () => {
