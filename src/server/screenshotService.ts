@@ -222,8 +222,10 @@ export async function captureWebsiteScreenshot(
     };
   }
 
-  // 3. Build Microlink provider URL
-  const providerUrl = new URL('https://api.microlink.io');
+  // Microlink requires authenticated requests to use the Pro endpoint.
+  // The keyless endpoint rejects requests carrying x-api-key with EPRO.
+  const normalizedApiKey = apiKey?.trim();
+  const providerUrl = new URL(normalizedApiKey ? 'https://pro.microlink.io' : 'https://api.microlink.io');
   providerUrl.searchParams.set('url', targetUrl);
   providerUrl.searchParams.set('screenshot', 'true');
   providerUrl.searchParams.set('meta', 'false');
@@ -237,8 +239,8 @@ export async function captureWebsiteScreenshot(
     'User-Agent': 'FraudLinkDetector/1.0',
   };
 
-  if (apiKey) {
-    headers['x-api-key'] = apiKey;
+  if (normalizedApiKey) {
+    headers['x-api-key'] = normalizedApiKey;
   }
 
   // Global abort controller covering the entire operation within 8 seconds
