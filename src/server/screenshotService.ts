@@ -375,7 +375,7 @@ export async function captureWebsiteScreenshot(
           status: 502,
           body: {
             status: 'error',
-            error: (streamErr as Error).message || 'Rendered screenshot exceeds maximum allowed size (2MB).',
+            error: 'Screenshot provider returned an invalid or oversized image response.',
           },
         };
       }
@@ -436,7 +436,7 @@ export async function captureWebsiteScreenshot(
       status: 500,
       body: {
         status: 'error',
-        error: error.message || 'An unexpected error occurred while capturing preview.',
+        error: 'Screenshot capture failed. Provider details were omitted.',
       },
     };
   }
