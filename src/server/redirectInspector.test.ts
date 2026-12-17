@@ -435,3 +435,44 @@ test('Redirect Inspector: Retries GET when HEAD is forbidden and counts observed
   assert.equal(result.totalRedirects, 1);
   assert.equal(result.finalDestination, 'https://destination.example.com/final');
 });
+
+test('Redirect Inspector: Does not reflect malformed redirect locations containing secrets in errors', async () => {
+  const mockDns = createMockDns({
+    'source.example.com': { v4: ['93.184.216.34'] },
+  });
+  const secret = 'location-secret-value-987654321';
+  const mockHttp: HttpRequester = async () => ({
+    statusCode: 302,
+    statusText: 'Found',
+    headers: { location: `http://[invalid-host]?token=${secret}` },
+    durationMs: 1,
+  });
+
+  const result = await inspectRedirectChain('https://source.example.com/start', {
+    dnsResolver: mockDns,
+    httpRequester: mockHttp,
+  });
+
+  assert.equal(result.status, 'NETWORK_ERROR');
+  assert.doesNotMatch(result.statusMessage, new RegExp(secret));
+  assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
+});
+
+test('Redirect Inspector: Does not reflect raw network error details that contain URL secrets', async () => {
+  const mockDns = createMockDns({
+    'source.example.com': { v4: ['93.184.216.34'] },
+  });
+  const secret = 'network-secret-value-123456789';
+  const mockHttp: HttpRequester = async () => {
+    throw new Error(`ECONNRESET https://source.example.com/callback?access_token=${secret}`);
+  };
+
+  const result = await inspectRedirectChain('https://source.example.com/start', {
+    dnsResolver: mockDns,
+    httpRequester: mockHttp,
+  });
+
+  assert.equal(result.status, 'NETWORK_ERROR');
+  assert.doesNotMatch(result.statusMessage, new RegExp(secret));
+  assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
+});
