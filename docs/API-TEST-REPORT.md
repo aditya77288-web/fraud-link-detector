@@ -4,12 +4,12 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-The latest verified GitHub Actions run is recorded in the repository's pull request checks. The test suite contains 304 tests across 15 test specifications: 52 backend API integration tests, 34 threat-correlation tests, 217 other unit and service tests.
+The latest verified GitHub Actions run is recorded in the repository's pull request checks. The test suite contains 305 tests across 15 test specifications: 52 backend API integration tests, 34 threat-correlation tests, 217 other unit and service tests.
 
 ```
 Total Test Suites: 15
-Total Tests: 304
-Passed: 304
+Total Tests: 305
+Passed: 305
 Failed: 0
 Execution Time: ~8.6s
 TypeScript Check: 0 Errors (tsc --noEmit)
@@ -156,7 +156,7 @@ src/server/apiIntegration.test.ts    - 52 tests (PASS)
 src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
 src/server/threatCorrelation.test.ts - 34 tests (PASS)
 ------------------------------------------------------
-Total Passed: 304 / 304 (100% Pass Rate)
+Total Passed: 305 / 305 (100% Pass Rate)
 Failures: 0
 Skipped: 0
 ```
