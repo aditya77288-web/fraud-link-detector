@@ -501,7 +501,7 @@ export async function inspectRedirectChain(
       nextUrlObj = new URL(locationStr, currentUrlObj.toString());
     } catch {
       status = 'NETWORK_ERROR';
-      statusMessage = `Invalid Location header returned at hop ${hopIndex}: "${locationStr}".`;
+      statusMessage = `Invalid Location header returned at hop ${hopIndex}; destination details were omitted.`;
       break;
     }
 
