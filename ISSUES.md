@@ -4,7 +4,7 @@ Reviewed base: `main` at `2caee527f779ce60474a924d7c82666c3e3d1a57`
 Remediation branch: `fix/threat-provider-timeout-propagation` (draft PR #8)
 Review date: 2026-12-17
 
-This register separates source-confirmed findings from risks that require credentials, production configuration, or deployment access. Source changes on the remediation branch were verified by GitHub Actions run #92: 302 tests passed, TypeScript check passed, and production build passed. Additional redaction coverage for opaque URL-safe values has since been added and is awaiting CI verification. Live third-party provider verification and deployment-specific security validation remain outstanding.
+This register separates source-confirmed findings from risks that require credentials, production configuration, or deployment access. Source changes on the remediation branch were verified by GitHub Actions run #99: 303 tests passed, TypeScript check passed, and production build passed. Live third-party provider verification and deployment-specific security validation remain outstanding.
 
 ## Confirmed findings
 
@@ -32,7 +32,7 @@ These items were not represented as confirmed defects without direct reproducibl
 
 | ID | Title | Category | Severity | Status | Affected files | Evidence | Impact | Recommended fix | Acceptance criteria |
 |---|---|---|---|---|---|---|---|---|---|
-| VER-002 | Historical test count and report claims need execution-based reconciliation | Documentation / verification | Low | Fixed and verified | `README.md`, `docs/API-TEST-REPORT.md` | The test suite now defines 303 cases across 15 specifications; README and API test report both state 303. Latest redaction changes are awaiting CI. | Stale counts could mislead readers. | Keep documented totals synchronized with CI output. | Both documents state 303 tests; latest CI must confirm the expanded redaction test. |
+| VER-002 | Historical test count and report claims need execution-based reconciliation | Documentation / verification | Low | Fixed and verified | `README.md`, `docs/API-TEST-REPORT.md` | The test suite now defines 303 cases across 15 specifications; README and API test report both state 303. Latest redaction changes are awaiting CI. | Stale counts could mislead readers. | Keep documented totals synchronized with CI output. | Both documents state 303 tests; run #99 passed 303 with 0 failures. |
 | TEST-001 | Live provider compatibility is not established by mocked tests | Testing gap | Informational | Needs Verification | `src/server/threatProviders/*`, `src/server/screenshotService.ts` | No live credentials or authorized external integration execution was available. | Provider response changes or quota behavior may go unnoticed. | Add opt-in controlled integration procedure; never claim live verification without running it. | Documented run with explicit credential/config preconditions and sanitized evidence. |
 | DET-001 | Detection accuracy is not established by unit-test count | Testing gap | Informational | Needs Verification | `src/utils/riskEngine.ts`, `src/utils/lookalikeEngine.ts` | No labeled evaluation dataset was inspected or run. | Scores could be misinterpreted as measured performance. | Create labeled validation set and report false-positive/negative metrics separately. | Reproducible evaluation with held-out data and documented limitations. |
 
@@ -45,6 +45,6 @@ Optional roadmap items from the supplied audit (report export, image sharing, fa
 - GitHub source inspection on `main` at `2caee527f779ce60474a924d7c82666c3e3d1a57`.
 - Fixed and regression-tested Safe Browsing timeout propagation and URLhaus/PhishTank response-body timeout handling on `fix/threat-provider-timeout-propagation`.
 - Updated README and API test report to 303 tests across 15 test specifications.
-- GitHub Actions run #92 passed: 302 tests, `npm run lint` (configured as `tsc --noEmit`), and `npm run build`. Expanded redaction tests are awaiting the next CI run.
+- GitHub Actions run #99 passed: 303 tests, `npm run lint` (configured as `tsc --noEmit`), and `npm run build`.
 - No standalone ESLint command was run; the project script named `lint` only performs TypeScript checking.
 - No live third-party API checks, production deployment tests, or independent penetration test were performed.
