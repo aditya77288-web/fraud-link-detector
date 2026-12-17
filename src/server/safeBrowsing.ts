@@ -95,8 +95,7 @@ export function validateThreatCheckUrl(rawInput: unknown): UrlValidationResult {
  * Rate limit requests by client IP. Use Upstash Redis when configured for shared
  * counters across instances; otherwise fall back to a bounded local counter.
  */
-export function createRateLimiter(maxRequests = 60, windowMs = 60000) {
-  const maxClientRecords = 10000;
+export function createRateLimiter(maxRequests = 60, windowMs = 60000, maxClientRecords = 10000) {
   const clients = new Map<string, { count: number; resetTime: number }>();
   const redisUrlValue = process.env.UPSTASH_REDIS_REST_URL;
   const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -170,8 +169,10 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000) {
     const clientRecord = clients.get(clientIp);
     if (!clientRecord || now > clientRecord.resetTime) {
       if (clients.size >= maxClientRecords) {
+        // Only expired records are safe to evict. Removing active records here
+        // would let a stream of new IPs reset other clients' rate-limit counters.
         for (const [ip, record] of clients.entries()) {
-          if (now > record.resetTime || record.count < maxRequests) clients.delete(ip);
+          if (now > record.resetTime) clients.delete(ip);
           if (clients.size < maxClientRecords) break;
         }
       }
