@@ -177,9 +177,7 @@ export class PhishtankProvider implements ThreatProvider {
         err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
       const errorMsg = isTimeout
         ? 'PhishTank request timed out.'
-        : err instanceof Error
-        ? err.message
-        : 'Network error connecting to PhishTank.';
+        : 'PhishTank request failed. Technical details were omitted.';
 
       return {
         providerId: this.id,
