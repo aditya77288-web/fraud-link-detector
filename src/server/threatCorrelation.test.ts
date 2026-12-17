@@ -574,6 +574,34 @@ test('Scenario 18e: SafeBrowsingProvider returns unconfigured when key is missin
   assert.equal(result.confidence, 0);
 });
 
+test('Scenario 18f: SafeBrowsingProvider enforces the caller timeout for the complete request', async () => {
+  const provider = new SafeBrowsingProvider();
+  let observedSignal: AbortSignal | undefined;
+
+  const result = await provider.checkUrl('https://example.com/slow-check', {
+    apiKey: 'test-safe-browsing-key',
+    timeoutMs: 10,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal;
+      assert.ok(signal, 'Safe Browsing fetch must receive an abort signal');
+      observedSignal = signal;
+
+      return await new Promise<Response>((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+  });
+
+  assert.equal(observedSignal?.aborted, true);
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error ?? '', /timed out/i);
+  assert.equal(result.confidence, 0);
+});
+
 // ============================================================================
 // SUITE 5: API Endpoint Integration Tests (POST /api/threat-intel)
 // ============================================================================
