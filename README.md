@@ -145,7 +145,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
 - [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
-- [x] **Automated Test Suite**: 302 automated unit and integration tests across 15 test suites covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
+- [x] **Automated Test Suite**: 303 automated unit and integration tests across 15 test suites covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
 
 ### 2. Partially Implemented Features
 
@@ -341,7 +341,7 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (all 302 tests)
+# Execute the complete automated test suite (all 303 tests)
 npm test
 
 # Run backend API integration tests (including Safe Browsing and Threat Correlation)
@@ -622,7 +622,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Performs TypeScript type checking (`tsc --noEmit`).
-- `npm test`: Runs all 302 automated unit and integration test cases across 15 test specifications (`tsx --test ...`).
+- `npm test`: Runs all 303 automated unit and integration test cases across 15 test specifications (`tsx --test ...`).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -692,10 +692,10 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The repository currently defines **302 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
+The repository currently defines **303 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
 - `src/utils/urlParser.test.ts` (6 tests): RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts` (9 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
-- `src/utils/historyStorage.test.ts` (7 tests): Local storage persistence, LRU bounds, token and credential redaction.
+- `src/utils/historyStorage.test.ts` (8 tests): Local storage persistence, LRU bounds, token and credential redaction.
 - `src/server.test.ts` (35 tests): Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
 - `src/utils/threatStates.test.ts` (12 tests): Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
 - `src/server/dnsRecon.test.ts` (39 tests): Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
