@@ -54,9 +54,9 @@ test('captureWebsiteScreenshot: Returns base64 data URI and metadata on successf
   const dummyPixel = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
   let providerRequestUrl = '';
   const mockFetch: typeof fetch = async (url) => {
-    providerRequestUrl = String(url);
     const urlStr = String(url);
-    if (urlStr.includes('api.microlink.io')) {
+    if (!providerRequestUrl) providerRequestUrl = urlStr;
+    if (new URL(urlStr).hostname === 'api.microlink.io') {
       return new Response(
         JSON.stringify({
           status: 'success',
