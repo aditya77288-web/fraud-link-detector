@@ -324,6 +324,23 @@ test('POST /api/threat-check: Rejects URLs exceeding 2048 characters with HTTP 4
   assert.ok(res.data.error?.includes('2048'));
 });
 
+test('API rejects JSON array/object URL values and oversized request bodies safely', async () => {
+  const arrayUrl = await postJson('/api/threat-check', { url: ['https://example.com'] });
+  assert.equal(arrayUrl.status, 400);
+
+  const objectUrl = await postJson('/api/threat-check', { url: { href: 'https://example.com' } });
+  assert.equal(objectUrl.status, 400);
+
+  const oversizedBody = JSON.stringify({
+    url: 'https://example.com',
+    padding: 'x'.repeat(101 * 1024),
+  });
+  const oversized = await postRaw('/api/threat-check', oversizedBody);
+  assert.equal(oversized.status, 413);
+  assert.equal(oversized.data.error, 'Request body exceeds the 100 KB limit.');
+  assert.ok(!JSON.stringify(oversized.data).includes('padding'));
+});
+
 test('POST /api/threat-check: External service failure (HTTP 500/502/403/400) returns 502 without leaking secrets', async () => {
   const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
   process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'super-secret-key-xyz';
