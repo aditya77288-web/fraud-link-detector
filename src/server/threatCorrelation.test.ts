@@ -94,7 +94,7 @@ test('Scenario 2: Single authoritative provider detects threat produces High-Ris
   assert.ok(report.summary.includes('URLhaus (abuse.ch)'));
 });
 
-test('Scenario 3: Multiple independent providers detect threat produces Confirmed Threat with high confidence', async () => {
+test('Scenario 3: Multiple providers detect threat produces Confirmed Threat with high rule-based score', async () => {
   const mockSafeBrowsing = createMockProvider('google_safe_browsing', 'Google Safe Browsing v5', {
     status: 'threat_detected',
     threatTypes: ['MALWARE'],
@@ -115,7 +115,8 @@ test('Scenario 3: Multiple independent providers detect threat produces Confirme
   assert.equal(report.assessment, 'Confirmed Threat');
   assert.equal(report.confirmedMaliciousCount, 2);
   assert.ok(report.confidenceScore >= 92);
-  assert.ok(report.summary.includes('Multiple independent'));
+  assert.ok(report.summary.includes('Multiple threat intelligence feeds'));
+  assert.ok(report.summary.includes('coverage may overlap'));
 });
 
 test('Scenario 4: Conflicting intelligence: Provider A detects threat while Provider B reports clean', async () => {
@@ -530,6 +531,25 @@ test('Scenario 18b: UrlhausProvider parses clean no_results correctly', async ()
   assert.equal(result.confidence, 75);
 });
 
+test('UrlhausProvider timeout remains active while reading the response body', async () => {
+  const provider = new UrlhausProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-urlhaus-key',
+    timeoutMs: 15,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal as AbortSignal;
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      }), { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error || '', /timed out/i);
+});
+
 test('Scenario 18c: PhishtankProvider returns unconfigured when API key is missing', async () => {
   const provider = new PhishtankProvider();
   const result = await provider.checkUrl('https://example.com', { apiKey: '' });
@@ -566,12 +586,53 @@ test('Scenario 18d: PhishtankProvider parses verified phishing URL correctly', a
   assert.equal(result.rawReference, 'https://phishtank.org/phish_detail.php?phish_id=123');
 });
 
+test('PhishTankProvider timeout remains active while reading the response body', async () => {
+  const provider = new PhishtankProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-phishtank-key',
+    timeoutMs: 15,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal as AbortSignal;
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      }), { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error || '', /timed out/i);
+});
+
 test('Scenario 18e: SafeBrowsingProvider returns unconfigured when key is missing', async () => {
   const provider = new SafeBrowsingProvider();
   const result = await provider.checkUrl('https://example.com', { apiKey: '' });
 
   assert.equal(result.status, 'unconfigured');
   assert.equal(result.confidence, 0);
+});
+
+test('SafeBrowsingProvider forwards the correlation timeout and abort signal to its request', async () => {
+  const provider = new SafeBrowsingProvider();
+  const externalController = new AbortController();
+  let receivedSignal: AbortSignal | undefined;
+
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-key',
+    timeoutMs: 15,
+    signal: externalController.signal,
+    fetchFn: async (_input, init) => {
+      receivedSignal = init?.signal as AbortSignal;
+      return await new Promise<Response>((_resolve, reject) => {
+        receivedSignal.addEventListener('abort', () => reject(receivedSignal?.reason), { once: true });
+      });
+    },
+  });
+
+  assert.ok(receivedSignal, 'request must receive an abort signal');
+  assert.equal(receivedSignal.aborted, true, 'provider timeout must abort the outbound request');
+  assert.equal(result.status, 'unavailable');
 });
 
 // ============================================================================

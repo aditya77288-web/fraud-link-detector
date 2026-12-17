@@ -32,38 +32,26 @@ export class PhishtankProvider implements ThreatProvider {
     const timeoutMs = options?.timeoutMs ?? 4000;
 
     try {
-      const controller = new AbortController();
-      let timeoutId: NodeJS.Timeout | undefined;
-
-      if (options?.signal) {
-        options.signal.addEventListener('abort', () => controller.abort());
-      }
-      if (!options?.signal?.aborted) {
-        timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-      } else {
-        controller.abort();
-      }
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      const signal = options?.signal
+        ? AbortSignal.any([options.signal, timeoutSignal])
+        : timeoutSignal;
 
       const bodyData = new URLSearchParams();
       bodyData.append('url', url);
       bodyData.append('format', 'json');
       bodyData.append('app_key', apiKey.trim());
 
-      let response: Response;
-      try {
-        response = await fetchFn(PhishtankProvider.ENDPOINT, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'User-Agent': 'phishtank/fraud-link-detector',
-            Accept: 'application/json',
-          },
-          body: bodyData.toString(),
-          signal: controller.signal,
-        });
-      } finally {
-        if (timeoutId) clearTimeout(timeoutId);
-      }
+      const response = await fetchFn(PhishtankProvider.ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'phishtank/fraud-link-detector',
+          Accept: 'application/json',
+        },
+        body: bodyData.toString(),
+        signal,
+      });
 
       const responseTimeMs = Date.now() - startTime;
 

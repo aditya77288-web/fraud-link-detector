@@ -868,10 +868,13 @@ export function ScanResultsSection({
                             {report.summary}
                           </p>
                           <div className="shrink-0 flex items-center gap-2">
-                            <span className="text-xs text-slate-400 uppercase tracking-wider font-mono">Threat Confidence:</span>
+                            <span className="text-xs text-slate-400 uppercase tracking-wider font-mono" title="Rule-based source score; not a calibrated probability.">Rule-Based Score:</span>
                             <span className="text-sm font-bold text-white font-mono">{report.confidenceScore}/100</span>
                           </div>
                         </div>
+                        <p className="text-[11px] text-slate-400">
+                          This score is not a calibrated probability. Threat feeds may have overlapping coverage.
+                        </p>
 
                         {/* Confidence Bar */}
                         <div className="w-full bg-slate-900/80 rounded-full h-2 overflow-hidden border border-slate-800">

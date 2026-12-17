@@ -18,7 +18,7 @@ export interface CorrelateThreatOptions {
 }
 
 export const THREAT_INTEL_DISCLAIMER =
-  'Threat intelligence records reflect cataloged indicators from monitored security feeds. The absence of threat records does not guarantee that a link is safe, as zero-day exploits, fast-flux domains, and targeted spear-phishing campaigns may not yet be indexed.';
+  'Threat intelligence records reflect cataloged indicators from monitored security feeds. The displayed score is a rule-based summary, not a calibrated probability. Feeds may overlap in coverage and are not necessarily statistically independent. The absence of threat records does not guarantee that a link is safe, as zero-day exploits, fast-flux domains, and targeted spear-phishing campaigns may not yet be indexed.';
 
 /**
  * Builds infrastructure correlation data based on available DNS and RDAP reconnaissance.
@@ -185,13 +185,13 @@ export async function correlateThreatIntelligence(
   const activeProvidersCount = confirmedMaliciousCount + suspiciousSourceCount + cleanSourceCount;
 
   if (confirmedMaliciousCount >= 2) {
-    // High-consensus threat detected across 2 or more independent sources
+    // Multiple configured feeds report a threat; feed independence is not assumed.
     assessment = 'Confirmed Threat';
     confidenceScore = Math.min(100, Math.max(92, 85 + confirmedMaliciousCount * 5));
     const maliciousNames = normalizedProviders
       .filter((p) => p.status === 'threat_detected')
       .map((p) => p.providerName);
-    summary = `Multiple independent threat intelligence feeds (${maliciousNames.join(', ')}) confirm this URL as an active malicious threat.`;
+    summary = `Multiple threat intelligence feeds (${maliciousNames.join(', ')}) report this URL as an active malicious threat. Feed coverage may overlap.`;
   } else if (confirmedMaliciousCount === 1) {
     const maliciousProvider = normalizedProviders.find((p) => p.status === 'threat_detected');
     const providerName = maliciousProvider?.providerName || 'Threat Feed';

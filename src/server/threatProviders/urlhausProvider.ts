@@ -32,18 +32,10 @@ export class UrlhausProvider implements ThreatProvider {
     }
 
     try {
-      const controller = new AbortController();
-      let timeoutId: NodeJS.Timeout | undefined;
-
-      // Combine user signal with timeout signal
-      if (options?.signal) {
-        options.signal.addEventListener('abort', () => controller.abort());
-      }
-      if (!options?.signal?.aborted) {
-        timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-      } else {
-        controller.abort();
-      }
+      const timeoutSignal = AbortSignal.timeout(timeoutMs);
+      const signal = options?.signal
+        ? AbortSignal.any([options.signal, timeoutSignal])
+        : timeoutSignal;
 
       const bodyData = new URLSearchParams();
       bodyData.append('url', url);
@@ -54,17 +46,12 @@ export class UrlhausProvider implements ThreatProvider {
       };
       headers['Auth-Key'] = apiKey.trim();
 
-      let response: Response;
-      try {
-        response = await fetchFn(UrlhausProvider.ENDPOINT, {
-          method: 'POST',
-          headers,
-          body: bodyData.toString(),
-          signal: controller.signal,
-        });
-      } finally {
-        if (timeoutId) clearTimeout(timeoutId);
-      }
+      const response = await fetchFn(UrlhausProvider.ENDPOINT, {
+        method: 'POST',
+        headers,
+        body: bodyData.toString(),
+        signal,
+      });
 
       const responseTimeMs = Date.now() - startTime;
 
