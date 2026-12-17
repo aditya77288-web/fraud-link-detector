@@ -149,7 +149,11 @@ export function loadScanHistory(): ScanHistoryItem[] {
 
     const sanitizedRaw = JSON.stringify(sanitizedItems);
     if (sanitizedRaw !== raw) {
-      localStorage.setItem(STORAGE_KEY, sanitizedRaw);
+      try {
+        localStorage.setItem(STORAGE_KEY, sanitizedRaw);
+      } catch {
+        // Return sanitized entries even if the browser refuses the migration write.
+      }
     }
 
     return sanitizedItems;
