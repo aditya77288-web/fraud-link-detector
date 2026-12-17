@@ -4,12 +4,12 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-The latest verified GitHub Actions run is recorded in the repository's pull request checks. The test suite contains 306 tests across 15 test specifications: 52 backend API integration tests, 34 threat-correlation tests, 217 other unit and service tests.
+The latest verified GitHub Actions run is recorded in the repository's pull request checks. The test suite contains 306 tests across 15 test specifications: 52 backend API integration tests, 34 threat-correlation tests, and 220 other unit and service tests.
 
 ```
 Total Test Suites: 15
 Total Tests: 306
-Passed: 305
+Passed: 306
 Failed: 0
 Execution Time: ~8.6s
 TypeScript Check: 0 Errors (tsc --noEmit)
@@ -143,7 +143,7 @@ npm test
 src/utils/urlParser.test.ts          - 6 tests  (PASS)
 src/utils/riskEngine.test.ts         - 9 tests  (PASS)
 src/utils/historyStorage.test.ts     - 9 tests  (PASS)
-src/server.test.ts                   - 36 tests (PASS)
+src/server.test.ts                   - 37 tests (PASS)
 src/utils/threatStates.test.ts       - 12 tests (PASS)
 src/server/dnsRecon.test.ts          - 39 tests (PASS)
 src/server/redirectInspector.test.ts - 17 tests (PASS)
@@ -181,13 +181,13 @@ $ npm run build
 
 vite v8.4.0 building client environment for production...
 transforming...
-✓ 1673 modules transformed.
+✓ 1676 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/index.html                   1.49 kB │ gzip:   0.66 kB
-dist/assets/index-Bu_d2VNM.css   50.53 kB │ gzip:   8.59 kB
-dist/assets/index-_E3rK2y5.js   585.08 kB │ gzip: 163.88 kB
-✓ built in 534ms
+dist/assets/index-trbErhSG.css   53.51 kB │ gzip:   8.93 kB
+dist/assets/index-5RlUOjIk.js   379.78 kB │ gzip: 107.41 kB
+✓ built in 190ms
 ```
 
 ---
