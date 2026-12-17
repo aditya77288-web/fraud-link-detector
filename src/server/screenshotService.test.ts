@@ -246,7 +246,7 @@ test('captureWebsiteScreenshot: Aborts responses exceeding maximum allowed size 
 
   assert.equal(result.status, 502);
   assert.equal(result.body.status, 'error');
-  assert.ok(result.body.error?.includes('maximum size limit'));
+  assert.ok(result.body.error?.includes('invalid or oversized image response'));
 });
 
 
