@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadScanHistory, redactSensitiveUrl } from './historyStorage.js';
+import { loadScanHistory, redactSensitiveUrl, saveScanHistory } from './historyStorage.js';
 
 test('redactSensitiveUrl redacts sensitive query keys like token, password, and session', () => {
   const urlWithSecrets =
@@ -103,6 +103,47 @@ test('loadScanHistory redacts and persists secrets in entries created by older v
     assert.equal(history.length, 1);
     assert.ok(!history[0].displayUrl.includes(legacySecret));
     assert.ok(!stored.includes(legacySecret), 'Legacy secret must be removed from persisted storage');
+    assert.ok(stored.includes('[REDACTED]') || stored.includes('%5BREDACTED%5D'));
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousLocalStorage) Object.defineProperty(globalThis, 'localStorage', previousLocalStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+test('saveScanHistory redacts sensitive URLs before writing to localStorage', () => {
+  const storageKey = 'fraud_link_detector_history_v1';
+  let stored = '';
+  const storage = {
+    getItem: (key: string) => key === storageKey ? stored : null,
+    setItem: (key: string, value: string) => { if (key === storageKey) stored = value; },
+    removeItem: (key: string) => { if (key === storageKey) stored = ''; },
+  };
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { localStorage: storage },
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: storage,
+  });
+
+  try {
+    saveScanHistory([{
+      id: 'direct-save',
+      displayUrl: 'https://example.com/continue?token=direct-save-secret-987654',
+      hostname: 'example.com',
+      score: 10,
+      level: 'Low',
+      scannedAt: 'Dec 17, 2026 · 10:00 AM',
+      timestamp: 1,
+      indicatorsCount: 0,
+    }]);
+    assert.ok(!stored.includes('direct-save-secret-987654'), 'Sensitive value must not be persisted');
     assert.ok(stored.includes('[REDACTED]') || stored.includes('%5BREDACTED%5D'));
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
