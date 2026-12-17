@@ -602,6 +602,68 @@ test('Scenario 18f: SafeBrowsingProvider enforces the caller timeout for the com
   assert.equal(result.confidence, 0);
 });
 
+test('UrlhausProvider keeps its timeout active while parsing the response body', async () => {
+  const provider = new UrlhausProvider();
+  let observedSignal: AbortSignal | undefined;
+
+  const result = await provider.checkUrl('https://example.com/slow-urlhaus-body', {
+    apiKey: 'test-urlhaus-key',
+    timeoutMs: 10,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal;
+      assert.ok(signal, 'URLhaus fetch must receive an abort signal');
+      observedSignal = signal;
+      const response = new Response('{}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      response.json = async () => await new Promise<unknown>((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+      return response;
+    },
+  });
+
+  assert.equal(observedSignal?.aborted, true);
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error ?? '', /timed out/i);
+});
+
+test('PhishtankProvider keeps its timeout active while parsing the response body', async () => {
+  const provider = new PhishtankProvider();
+  let observedSignal: AbortSignal | undefined;
+
+  const result = await provider.checkUrl('https://example.com/slow-phishtank-body', {
+    apiKey: 'test-phishtank-key',
+    timeoutMs: 10,
+    fetchFn: async (_input, init) => {
+      const signal = init?.signal;
+      assert.ok(signal, 'PhishTank fetch must receive an abort signal');
+      observedSignal = signal;
+      const response = new Response('{}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      response.json = async () => await new Promise<unknown>((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+      return response;
+    },
+  });
+
+  assert.equal(observedSignal?.aborted, true);
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error ?? '', /timed out/i);
+});
+
 // ============================================================================
 // SUITE 5: API Endpoint Integration Tests (POST /api/threat-intel)
 // ============================================================================
