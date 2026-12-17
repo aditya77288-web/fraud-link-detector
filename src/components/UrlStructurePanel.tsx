@@ -18,7 +18,7 @@ export function UrlStructurePanel({ scannedResult, copied, onCopyUrl }: UrlStruc
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleCopyUrl(scannedResult.normalizedUrl)}
+                  onClick={() => onCopyUrl(scannedResult.normalizedUrl)}
                   className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-blue-400 transition-colors cursor-pointer"
                   title="Copy URL"
                   aria-label="Copy inspected URL"
