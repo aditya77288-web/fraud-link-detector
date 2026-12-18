@@ -155,7 +155,7 @@ The project uses request validation, timeouts, rate limiting, redirect-hop limit
 
 ## 6. Verification and Testing
 
-The latest project checkpoint recorded **292 passing automated tests across 15 test specifications**, along with successful TypeScript checking, linting, and production build. These are project-reported verification results; the current CI workflow status should be checked in GitHub Actions before relying on them as a fresh run.
+The latest verified project checkpoint is GitHub Actions CI run #188 on commit `029207d1b2867dfee4b848d29e3b1c3d678005fc`: **322 automated tests passed across 15 test specifications**, with TypeScript checking and production build also passing. The production smoke workflow run #7 passed all 10 checks.
 
 The test suite covers areas including:
 - URL parsing, normalization, and heuristic scoring
