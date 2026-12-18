@@ -14,6 +14,31 @@ import {
 import { correlateThreatIntelligence } from './correlationEngine.js';
 import { ThreatProvider } from './threatProviders/index.js';
 
+/**
+ * Normalize malformed JSON errors from Express/body-parser and serverless
+ * platform request parsing. Vercel can surface an Error("Invalid JSON")
+ * without the status/type metadata normally attached by body-parser.
+ */
+export function isMalformedJsonError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+
+  const candidate = error as {
+    message?: unknown;
+    status?: unknown;
+    statusCode?: unknown;
+    type?: unknown;
+  };
+
+  return (
+    candidate.status === 400 ||
+    candidate.statusCode === 400 ||
+    candidate.type === 'entity.parse.failed' ||
+    error instanceof SyntaxError ||
+    (typeof candidate.message === 'string' &&
+      candidate.message.trim().toLowerCase() === 'invalid json')
+  );
+}
+
 export interface ApiRouterOptions {
   safeBrowsingFetch?: typeof fetch;
   reconResolver?: DnsResolverInterface;
@@ -304,11 +329,7 @@ export function createApp(options?: ApiRouterOptions): express.Express {
         return;
       }
 
-      if (
-        err.status === 400 ||
-        err.type === 'entity.parse.failed' ||
-        err instanceof SyntaxError
-      ) {
+      if (isMalformedJsonError(err)) {
         res.status(400).json({
           error: 'Malformed JSON payload.',
         });
