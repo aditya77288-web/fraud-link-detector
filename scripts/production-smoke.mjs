@@ -1,4 +1,5 @@
-const baseUrl = (process.env.PRODUCTION_BASE_URL || 'https://fraud-link-detector-phi.vercel.app').replace(/\\/$/, '');
+const configuredBaseUrl = process.env.PRODUCTION_BASE_URL || 'https://fraud-link-detector-phi.vercel.app';
+const baseUrl = configuredBaseUrl.endsWith('/') ? configuredBaseUrl.slice(0, -1) : configuredBaseUrl;
 
 let passed = 0;
 const failures = [];
@@ -22,10 +23,10 @@ async function check(name, path, init, expectedStatus, validate = () => {}) {
     }
     validate(response, data, body);
     passed += 1;
-    process.stdout.write(`PASS ${name} (HTTP ${response.status})\\n`);
+    console.log(`PASS ${name} (HTTP ${response.status})`);
   } catch (error) {
     failures.push({ name, error: error instanceof Error ? error.message : String(error) });
-    process.stderr.write(`FAIL ${name}: ${failures.at(-1).error}\\n`);
+    console.error(`FAIL ${name}: ${failures.at(-1).error}`);
   }
 }
 
@@ -107,5 +108,5 @@ await check('Reject unknown API route', '/api/production-smoke-unknown', {}, 404
   assertSecurityHeaders(res);
 });
 
-process.stdout.write(`\\nProduction smoke tests: ${passed} passed, ${failures.length} failed.\\n`);
+console.log(`Production smoke tests: ${passed} passed, ${failures.length} failed.`);
 if (failures.length > 0) process.exitCode = 1;
