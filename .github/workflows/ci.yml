@@ -34,6 +34,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit dependencies for high and critical vulnerabilities
+        run: npm audit --audit-level=high
+
       - name: Start API for integration tests
         run: |
           npm run dev > /tmp/fraud-link-detector-api.log 2>&1 &
