@@ -1,0 +1,38 @@
+name: Production Smoke Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Production application URL
+        required: false
+        default: https://fraud-link-detector-phi.vercel.app
+        type: string
+  schedule:
+    - cron: '15 4 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-smoke-tests
+  cancel-in-progress: false
+
+jobs:
+  smoke-test:
+    name: Verify production API
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run safe production smoke tests
+        env:
+          PRODUCTION_BASE_URL: ${{ inputs.base_url || 'https://fraud-link-detector-phi.vercel.app' }}
+        run: node scripts/production-smoke.mjs
