@@ -508,6 +508,20 @@ export function generateScamAwarenessReport({
     );
   }
 
+  // Multi-provider feed states must also be represented in the awareness report.
+  // A missing or unreachable feed is an inconclusive check, never a clean result.
+  for (const provider of threatCorrelationReport?.providers ?? []) {
+    if (provider.status === 'unconfigured') {
+      unavailableEvidences.push(
+        `${provider.providerName}: Not configured on server`
+      );
+    } else if (provider.status === 'unavailable') {
+      unavailableEvidences.push(
+        `${provider.providerName}: Threat intelligence service temporarily unavailable`
+      );
+    }
+  }
+
   if (reconState?.status === 'error') {
     unavailableEvidences.push(
       `Domain & DNS Reconnaissance: ${reconState.errorMessage || 'Service temporarily offline'}`
@@ -562,7 +576,7 @@ export function generateScamAwarenessReport({
         (w.category === 'suspicious_url_structure' && w.severity !== 'low')
     ) || Boolean(isImpersonationThreat || isLookalikeThreat);
 
-  if (!hasSubstantiveWarning && assessment.score < 30) {
+  if (!hasSubstantiveWarning && !hasUnavailableChecks && assessment.score < 30) {
     const noThreatEvidences: string[] = [
       'All 11 structural heuristic checks passed (0 high-risk points triggered)',
       'Standard protocol and domain structure',
