@@ -92,7 +92,7 @@ Fraud Link Detector is designed as a hybrid client-server application:
                  │                   │                   │
 ┌────────────────▼───────────────────▼───────────────────▼───────────────┐
 │                    BACKEND LAYER (Express 4 on Node.js)                │
-│  - In-memory rate limiting (60 req/min for API checks, 15 for photo) │
+│  - Upstash shared rate limiting when configured; bounded local fallback │
 │  - Strict input validation & URL normalization                         │
 │  - Strips credentials from target authority prior to upstream dispatch │
 ├─────────────────────┬─────────────────────┬────────────────────────────┤
@@ -139,7 +139,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **RDAP Outbound Connection Validation**: RDAP destinations are resolved and checked before connection, the HTTPS request is pinned to the validated IP, the connected socket's remote address is verified, redirects are revalidated, and standard TLS hostname verification remains enabled.
 - [x] **Protocol Downgrade Detection**: Flags redirects transitioning from `https://` to insecure `http://`.
 - [x] **Sensitive Parameter Redaction**: Strips passwords, auth tokens, session IDs, and JWTs from local history storage and inspected hop locations.
-- [x] **In-Memory Rate Limiting**: Sliding-window protection (60 requests per minute for recon/redirects, 15 requests per minute for screenshots).
+- [x] **Hybrid Rate Limiting**: Sliding-window protection (60 requests per minute for recon/redirects, 15 for screenshots), using shared Upstash Redis counters when both credentials are configured and bounded per-process counters otherwise. A partial Upstash configuration fails closed with HTTP 503 rather than silently falling back.
 - [x] **Clipboard URL Detection with User Confirmation**: Safe, on-demand clipboard inspection via "Check Clipboard" button and paste event interception. Prompts user confirmation before executing scans.
 - [x] **PWA Web Share Target (Android & Desktop)**: Receives shared suspicious links or message text from chat apps (WhatsApp, Telegram, SMS) with explicit candidate confirmation before analysis.
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
