@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { createApp } from './app.js';
+import { createApp, isMalformedJsonError } from './app.js';
 import { DnsResolverInterface } from './dnsRecon.js';
 import { HttpRequester, HopResponse } from './redirectInspector.js';
 import { FetchFunction, ScreenshotHostResolver } from './screenshotService.js';
@@ -131,6 +131,14 @@ async function postRaw(endpoint: string, rawBody: string, headers: Record<string
 // ============================================================================
 // 1. POST /api/threat-check Integration Tests
 // ============================================================================
+
+test('Malformed JSON classification handles serverless parser errors without metadata', () => {
+  assert.equal(isMalformedJsonError(new SyntaxError('Unexpected token')), true);
+  assert.equal(isMalformedJsonError(Object.assign(new Error('Invalid JSON'), { statusCode: 400 })), true);
+  assert.equal(isMalformedJsonError(new Error('Invalid JSON')), true);
+  assert.equal(isMalformedJsonError({ message: 'Invalid JSON' }), true);
+  assert.equal(isMalformedJsonError(new Error('Upstream provider failed')), false);
+});
 
 test('POST /api/threat-check: Valid public URL - Clean domain returns isThreat false', async () => {
   const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
