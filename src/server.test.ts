@@ -9,6 +9,96 @@ import { performRdapLookup } from './server/dnsRecon.js';
 
 const SERVER_BASE = 'http://localhost:3000';
 
+test('createRateLimiter: Rejects a partially configured Upstash URL instead of silently using local counters', async () => {
+  const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const originalFetch = globalThis.fetch;
+  let fetchCalled = false;
+  process.env.UPSTASH_REDIS_REST_URL = 'https://example.upstash.io';
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  globalThis.fetch = (async () => {
+    fetchCalled = true;
+    return new Response(JSON.stringify({ result: [1, 60000] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const limiter = createRateLimiter(3, 60_000);
+    let nextCalled = false;
+    let statusCode = 200;
+    let responseBody: unknown;
+    const req = { ip: '198.51.100.20', socket: { remoteAddress: '198.51.100.20' } } as unknown as Parameters<typeof limiter>[0];
+    const res = {
+      status(code: number) { statusCode = code; return this; },
+      json(body: unknown) { responseBody = body; return this; },
+      setHeader() { return this; },
+    } as unknown as Parameters<typeof limiter>[1];
+
+    await limiter(req, res, (() => { nextCalled = true; }) as Parameters<typeof limiter>[2]);
+
+    assert.equal(statusCode, 503);
+    assert.equal(nextCalled, false);
+    assert.equal(fetchCalled, false);
+    assert.deepEqual(responseBody, {
+      error: 'Shared rate limiting is not configured. Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.',
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+    if (originalToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+  }
+});
+
+test('createRateLimiter: Uses Upstash REST counters when both credentials are configured', async () => {
+  const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const originalFetch = globalThis.fetch;
+  let requestUrl = '';
+  let requestAuthorization = '';
+  let requestBody = '';
+  process.env.UPSTASH_REDIS_REST_URL = 'https://example.upstash.io';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'test-upstash-token';
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    requestUrl = String(input);
+    requestAuthorization = new Headers(init?.headers).get('Authorization') || '';
+    requestBody = String(init?.body || '');
+    return new Response(JSON.stringify({ result: [1, 60000] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const limiter = createRateLimiter(3, 60_000);
+    let nextCalled = false;
+    let statusCode = 200;
+    const req = { ip: '198.51.100.21', socket: { remoteAddress: '198.51.100.21' } } as unknown as Parameters<typeof limiter>[0];
+    const res = {
+      status(code: number) { statusCode = code; return this; },
+      json() { return this; },
+      setHeader() { return this; },
+    } as unknown as Parameters<typeof limiter>[1];
+
+    await limiter(req, res, (() => { nextCalled = true; }) as Parameters<typeof limiter>[2]);
+
+    assert.equal(statusCode, 200);
+    assert.equal(nextCalled, true);
+    assert.equal(requestUrl, 'https://example.upstash.io/');
+    assert.equal(requestAuthorization, 'Bearer test-upstash-token');
+    assert.deepEqual(JSON.parse(requestBody).slice(0, 3), ['EVAL', 'local', '1']);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+    if (originalToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+  }
+});
+
 test('createRateLimiter: Does not evict active client counters when the local table is full', async () => {
   const limiter = createRateLimiter(3, 60_000, 2);
 
