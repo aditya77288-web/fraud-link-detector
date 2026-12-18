@@ -89,7 +89,10 @@ test('createRateLimiter: Uses Upstash REST counters when both credentials are co
     assert.equal(nextCalled, true);
     assert.equal(requestUrl, 'https://example.upstash.io/');
     assert.equal(requestAuthorization, 'Bearer test-upstash-token');
-    assert.deepEqual(JSON.parse(requestBody).slice(0, 3), ['EVAL', 'local', '1']);
+    const redisCommand = JSON.parse(requestBody) as string[];
+    assert.equal(redisCommand[0], 'EVAL');
+    assert.equal(redisCommand[2], '1');
+    assert.equal(redisCommand[4], '60000');
   } finally {
     globalThis.fetch = originalFetch;
     if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
