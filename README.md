@@ -701,7 +701,7 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The repository currently defines **317 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
+The repository currently defines **318 test cases** across **15 dedicated test specifications**. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
 - `src/utils/urlParser.test.ts` (6 tests): RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts` (9 tests): Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
 - `src/utils/historyStorage.test.ts` (9 tests): Local storage persistence, LRU bounds, token and credential redaction.
@@ -763,3 +763,4 @@ If you identify a security flaw or vulnerability within this application (partic
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
+\n\nProduction smoke verification is available with `node scripts/production-smoke.mjs`. Set `PRODUCTION_BASE_URL` to target another deployment. The `Production Smoke Tests` GitHub Actions workflow can be triggered manually and also runs daily. It checks production health, API discovery, security headers, input rejection, malformed and oversized request handling, and unknown-route behavior. It deliberately uses invalid test inputs and does not submit real target URLs to external intelligence providers.
