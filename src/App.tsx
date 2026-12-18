@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Header } from './components/Header';
-import { UrlInputSection } from './components/UrlInputSection';
+import { Header, WorkspaceView, ThemeMode } from './components/Header';
+import { UrlInputSection, DetectedCandidate } from './components/UrlInputSection';
 import { ScanResultsSection } from './components/ScanResultsSection';
 import { RecentScansSection } from './components/RecentScansSection';
 import { SafetyNotice } from './components/SafetyNotice';
@@ -18,11 +18,20 @@ import { ReconClientState } from './types/recon';
 import { RedirectClientState } from './types/redirect';
 import { ThreatIntelClientState } from './types/threatIntel';
 import { parseShareTargetParams, cleanShareQueryParams } from './utils/shareTarget';
-import { DetectedCandidate } from './components/UrlInputSection';
 import { analyzeBrandImpersonation } from './utils/lookalikeEngine';
 import { BrandImpersonationAnalysis } from './types/brand';
 
+const THEME_STORAGE_KEY = 'fld-theme';
+
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') return saved;
+    }
+    return 'dark';
+  });
+  const [activeView, setActiveView] = useState<WorkspaceView>('triage-queue');
   const [inputUrl, setInputUrl] = useState('');
   const [scannedResult, setScannedResult] = useState<ParsedUrlDetails | null>(null);
   const [impersonationState, setImpersonationState] = useState<BrandImpersonationAnalysis | null>(null);
@@ -33,37 +42,58 @@ export default function App() {
   const [reconState, setReconState] = useState<ReconClientState>({ status: 'idle', data: null });
   const [redirectState, setRedirectState] = useState<RedirectClientState>({ status: 'idle', data: null });
   const [incomingCandidate, setIncomingCandidate] = useState<DetectedCandidate | null>(null);
+  const [sharedSourceLabel, setSharedSourceLabel] = useState<string | null>(null);
+
   const scanIdRef = useRef(0);
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scanAbortRef = useRef<AbortController | null>(null);
 
-  // Load existing scan history from localStorage and inspect Web Share Target params on initial render
+  // Apply light/dark root class and meta theme-color
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', theme === 'dark' ? '#0F1417' : '#F6FAFE');
+      }
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      } catch {
+        // Ignore storage write restriction
+      }
+    }
+  }, [theme]);
+
+  // Load local scan history and inspect Web Share Target / autostart params
   useEffect(() => {
     setHistory(loadScanHistory());
 
-    // Handle incoming Web Share Target parameters (url, text, title)
     if (typeof window !== 'undefined' && window.location.search) {
       const params = new URLSearchParams(window.location.search);
+      const autostart = params.get('autostart');
       const shareResult = parseShareTargetParams(params);
-      if (shareResult.hasShare) {
-        // Sanitize address bar to prevent re-processing on refresh
-        cleanShareQueryParams();
 
+      if (shareResult.hasShare) {
+        cleanShareQueryParams();
         if (shareResult.urls.length > 0 && shareResult.primaryUrl) {
-          // Pre-fill input field per user configuration
           setInputUrl(shareResult.primaryUrl);
-          // Prompt user confirmation before initiating any scan
           setIncomingCandidate({
             urls: shareResult.urls,
             primaryUrl: shareResult.primaryUrl,
             source: 'share',
           });
         }
+      } else if (autostart === '1') {
+        setActiveView('active-scan');
       }
     }
   }, []);
 
-  const executeScan = (urlToScan: string) => {
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const executeScan = (urlToScan: string, fromShare = false) => {
     const trimmed = urlToScan.trim();
     if (!trimmed) return;
 
@@ -72,15 +102,17 @@ export default function App() {
     scanAbortRef.current?.abort();
     const controller = new AbortController();
     scanAbortRef.current = controller;
+
     setIsScanning(true);
-    // Instant smooth client-side parsing without external calls
+    setSharedSourceLabel(fromShare ? 'Received via Mobile Share Sheet' : null);
+    setActiveView('active-scan');
+
     scanTimerRef.current = setTimeout(() => {
       scanTimerRef.current = null;
       if (scanId !== scanIdRef.current) return;
       const details = parseUrl(trimmed);
       setScannedResult(details);
 
-      // Only add to history and query network services if URL format is valid
       if (details && details.isValid) {
         const impersonation = analyzeBrandImpersonation(details);
         setImpersonationState(impersonation);
@@ -88,7 +120,7 @@ export default function App() {
         const updatedHistory = addScanToHistory(details, assessment);
         setHistory(updatedHistory);
 
-        // 1. Asynchronously check threat intelligence in background (non-blocking)
+        // 1. Google Safe Browsing quick check
         setThreatState({ status: 'checking' });
         fetch('/api/threat-check', {
           method: 'POST',
@@ -136,10 +168,10 @@ export default function App() {
             });
           });
 
-        // Reconnaissance is returned by /api/threat-intel to avoid duplicate DNS/RDAP lookups.
+        // 2. Recon state is returned by /api/threat-intel to avoid duplicate DNS/RDAP lookups
         setReconState({ status: 'checking', data: null });
 
-        // 3. Asynchronously inspect redirect chain in background (non-blocking)
+        // 3. Hop-by-hop redirect inspection
         setRedirectState({ status: 'checking', data: null });
         fetch('/api/redirect-chain', {
           method: 'POST',
@@ -174,7 +206,7 @@ export default function App() {
             });
           });
 
-        // 4. Asynchronously query multi-source threat intelligence correlation in background
+        // 4. Multi-source threat intelligence correlation + DNS/RDAP recon
         setThreatIntelState({ status: 'checking', data: null });
         fetch('/api/threat-intel', {
           method: 'POST',
@@ -185,7 +217,11 @@ export default function App() {
           .then(async (res) => {
             if (scanId !== scanIdRef.current) return;
             if (!res.ok) {
-              setReconState({ status: 'error', data: null, errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.' });
+              setReconState({
+                status: 'error',
+                data: null,
+                errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.',
+              });
               setThreatIntelState({
                 status: 'error',
                 data: null,
@@ -199,7 +235,11 @@ export default function App() {
             if (intelData.reconData) {
               setReconState({ status: 'completed', data: intelData.reconData });
             } else {
-              setReconState({ status: 'error', data: null, errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.' });
+              setReconState({
+                status: 'error',
+                data: null,
+                errorMessage: 'DNS and domain registration reconnaissance is temporarily unavailable.',
+              });
             }
             setThreatIntelState({
               status: 'completed',
@@ -208,7 +248,11 @@ export default function App() {
           })
           .catch(() => {
             if (scanId !== scanIdRef.current) return;
-            setReconState({ status: 'error', data: null, errorMessage: 'Unable to connect to reconnaissance service.' });
+            setReconState({
+              status: 'error',
+              data: null,
+              errorMessage: 'Unable to connect to reconnaissance service.',
+            });
             setThreatIntelState({
               status: 'error',
               data: null,
@@ -232,7 +276,8 @@ export default function App() {
       typeof urlToScan === 'string' && urlToScan.trim()
         ? urlToScan.trim()
         : inputUrl;
-    executeScan(target);
+    const isFromShare = incomingCandidate?.source === 'share' && target === incomingCandidate.primaryUrl;
+    executeScan(target, isFromShare);
   };
 
   const handleClear = () => {
@@ -248,13 +293,13 @@ export default function App() {
     setThreatIntelState({ status: 'idle', data: null });
     setReconState({ status: 'idle', data: null });
     setRedirectState({ status: 'idle', data: null });
+    setSharedSourceLabel(null);
     setIsScanning(false);
   };
 
   const handleSelectRecentUrl = (url: string) => {
     setInputUrl(url);
     executeScan(url);
-    // Smooth scroll up to results
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -263,63 +308,110 @@ export default function App() {
     setHistory([]);
   };
 
+  // Compute live feeds readiness summary from correlation state
+  const feedsSummary =
+    threatIntelState.status === 'checking'
+      ? 'Querying Intel Feeds...'
+      : threatIntelState.status === 'completed' && threatIntelState.data
+      ? `${threatIntelState.data.providers.filter((p) => p.status !== 'unconfigured' && p.status !== 'unavailable').length}/${threatIntelState.data.providers.length} Intel Feeds Responded`
+      : '3/3 Intel Feeds Ready';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#0b1120] text-slate-100 selection:bg-blue-600/30">
-      {/* 1. Header with Shield Icon & required text */}
-      <Header />
+    <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface transition-colors duration-surface-enter ease-surface-enter">
+      {/* Top App Shell Header (+ Desktop Sticky Command Bar in Active Scan view) */}
+      <Header
+        activeView={activeView}
+        onSelectView={setActiveView}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        feedsSummary={feedsSummary}
+      >
+        {activeView === 'active-scan' && (
+          <div className="hidden lg:block">
+            <UrlInputSection
+              variant="command-bar"
+              inputUrl={inputUrl}
+              setInputUrl={setInputUrl}
+              onScan={handleScan}
+              onClear={handleClear}
+              isScanning={isScanning}
+              incomingCandidate={incomingCandidate}
+              onDismissIncomingCandidate={() => setIncomingCandidate(null)}
+            />
+          </div>
+        )}
+      </Header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
-        {/* Intro Banner */}
-        <div className="text-center sm:text-left max-w-2xl">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            Suspicious Link Inspection
-          </h2>
-          <p className="text-sm sm:text-base text-slate-400 mt-2 leading-relaxed">
-            Safely examine suspicious links received on messaging platforms like WhatsApp, Telegram, SMS, or Email without triggering client-side exploits or navigating to untrusted destinations on your device.
-          </p>
+      {/* Mobile Non-Sticky Command Bar when in Active Scan view */}
+      {activeView === 'active-scan' && (
+        <div className="lg:hidden">
+          <UrlInputSection
+            variant="command-bar"
+            inputUrl={inputUrl}
+            setInputUrl={setInputUrl}
+            onScan={handleScan}
+            onClear={handleClear}
+            isScanning={isScanning}
+            incomingCandidate={incomingCandidate}
+            onDismissIncomingCandidate={() => setIncomingCandidate(null)}
+          />
         </div>
+      )}
 
-        {/* 2. URL Input Section (large input, Scan Link, Clear button, disabled when empty) */}
-        <UrlInputSection
-          inputUrl={inputUrl}
-          setInputUrl={setInputUrl}
-          onScan={handleScan}
-          onClear={handleClear}
-          isScanning={isScanning}
-          incomingCandidate={incomingCandidate}
-          onDismissIncomingCandidate={() => setIncomingCandidate(null)}
-        />
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-gutter-lg sm:px-page-margin py-section flex flex-col gap-gutter-xl">
+        {activeView === 'active-scan' ? (
+          <ScanResultsSection
+            scannedResult={scannedResult}
+            threatState={threatState}
+            reconState={reconState}
+            redirectState={redirectState}
+            impersonationState={impersonationState}
+            threatIntelState={threatIntelState}
+            sharedSourceLabel={sharedSourceLabel}
+            onReturnToQueue={() => setActiveView('triage-queue')}
+          />
+        ) : (
+          <>
+            <UrlInputSection
+              variant="console"
+              inputUrl={inputUrl}
+              setInputUrl={setInputUrl}
+              onScan={handleScan}
+              onClear={handleClear}
+              isScanning={isScanning}
+              incomingCandidate={incomingCandidate}
+              onDismissIncomingCandidate={() => setIncomingCandidate(null)}
+            />
 
-        {/* 3. Results Section ("Scan Results", initially "Paste a URL above to begin your security check.") */}
-        <ScanResultsSection
-          scannedResult={scannedResult}
-          threatState={threatState}
-          reconState={reconState}
-          redirectState={redirectState}
-          impersonationState={impersonationState}
-          threatIntelState={threatIntelState}
-        />
+            {/* Bottom Split: Recent Scans (Left 8 cols) + Platform Triage & Safety (Right 4 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+              <div className="lg:col-span-8 min-w-0">
+                <RecentScansSection
+                  history={history}
+                  onClearHistory={handleClearHistory}
+                  onSelectUrl={handleSelectRecentUrl}
+                />
+              </div>
 
-        {/* FEATURE: Recent Scans Section (capped at 10 items, stored in localStorage, with Clear History) */}
-        <RecentScansSection
-          history={history}
-          onClearHistory={handleClearHistory}
-          onSelectUrl={handleSelectRecentUrl}
-        />
-
-        {/* 4. Safety Notice & 5. Privacy Notice */}
-        <SafetyNotice />
-
-        {/* Platform Guidance for WhatsApp, SMS, Telegram, Email */}
-        <PlatformTips />
+              <aside className="lg:col-span-4 flex flex-col gap-gutter-lg min-w-0">
+                <PlatformTips />
+                <SafetyNotice />
+              </aside>
+            </div>
+          </>
+        )}
       </main>
 
-      {/* Minimalistic, clean cybersecurity footer */}
-      <footer className="border-t border-slate-900/80 bg-slate-950/60 py-6 text-center text-xs text-slate-500">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p>Fraud Link Detector · Client-Side Security Assessment</p>
-          <p>Client-side heuristic analysis runs locally. Cloud lookups are queried on demand.</p>
+      {/* Footer */}
+      <footer className="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest py-gutter-lg transition-colors duration-surface-enter">
+        <div className="max-w-[1440px] mx-auto px-gutter-lg sm:px-page-margin flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Fraud Link Detector · Client-side URL parsing + on-demand threat intelligence
+          </p>
+          <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Zero auto-navigation guarantee
+          </p>
         </div>
       </footer>
     </div>

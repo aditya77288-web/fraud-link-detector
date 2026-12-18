@@ -1,63 +1,51 @@
-import { MessageSquare, Mail, Send, Smartphone } from 'lucide-react';
-
 export function PlatformTips() {
   const tips = [
     {
-      title: 'WhatsApp Links',
-      icon: MessageSquare,
-      accent: 'text-emerald-400',
-      advice: 'Beware of forwarded lottery links, fake customer support accounts, or unexpected verification codes asking you to click an external verification site.',
+      title: 'WhatsApp & Telegram',
+      advice: 'Long-press suspicious links to copy URLs without triggering preview generators or redirects.',
     },
     {
-      title: 'SMS & Smishing',
-      icon: Smartphone,
-      accent: 'text-blue-400',
-      advice: 'Fake missed parcel delivery fees, bank security alerts, or toll payment notices often use misleading URL shorteners or misspelled brand domains.',
+      title: 'SMS & Email',
+      advice: 'Paste the full message text; URLs are extracted safely and confirmed before scanning.',
     },
     {
-      title: 'Telegram Links',
-      icon: Send,
-      accent: 'text-sky-400',
-      advice: 'Watch out for crypto airdrops, bot authorization redirects, or group invites that redirect to unauthorized external login portals.',
-    },
-    {
-      title: 'Email Phishing',
-      icon: Mail,
-      accent: 'text-purple-400',
-      advice: 'Inspect the true destination domain, not just the hyperlinked anchor text. Fake invoice attachments and urgent account warnings are common lures.',
+      title: 'Verification Lures',
+      advice: 'Watch for urgent parcel notices, toll fees, or account lockouts hosted on lookalike domains.',
     },
   ];
 
   return (
-    <section aria-labelledby="platform-guidance-heading" className="w-full">
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 sm:p-6">
-        <h2 id="platform-guidance-heading" className="text-sm font-semibold text-slate-200 mb-1 flex items-center gap-2">
-          Common Red Flags Across Messaging Platforms
-        </h2>
-        <p className="text-xs text-slate-400 mb-4">
-          Phishing attacks often leverage social engineering and urgent messaging to entice immediate clicks.
-        </p>
+    <article
+      aria-labelledby="platform-guidance-heading"
+      className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter"
+    >
+      <header className="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+        <h3
+          id="platform-guidance-heading"
+          className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface"
+        >
+          Messaging Triage Tips
+        </h3>
+        <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+          forum
+        </span>
+      </header>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {tips.map((item, idx) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={idx}
-                className="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5 flex flex-col justify-between"
-              >
-                <div className="flex items-center gap-2.5 mb-2">
-                  <Icon className={`w-4 h-4 ${item.accent}`} aria-hidden="true" />
-                  <span className="text-xs font-semibold text-slate-200">{item.title}</span>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {item.advice}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+      <div className="flex flex-col gap-gutter-sm">
+        {tips.map((item) => (
+          <div
+            key={item.title}
+            className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm transition-colors duration-surface-enter"
+          >
+            <span className="font-label text-label-sm text-light-primary dark:text-dark-primary block">
+              {item.title}
+            </span>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+              {item.advice}
+            </p>
+          </div>
+        ))}
       </div>
-    </section>
+    </article>
   );
 }
