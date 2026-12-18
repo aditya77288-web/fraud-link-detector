@@ -508,6 +508,20 @@ export function generateScamAwarenessReport({
     );
   }
 
+  // Multi-provider feed states must also be represented in the awareness report.
+  // A missing or unreachable feed is an inconclusive check, never a clean result.
+  for (const provider of threatCorrelationReport?.providers ?? []) {
+    if (provider.status === 'unconfigured') {
+      unavailableEvidences.push(
+        `${provider.providerName}: Not configured on server`
+      );
+    } else if (provider.status === 'unavailable') {
+      unavailableEvidences.push(
+        `${provider.providerName}: Threat intelligence service temporarily unavailable`
+      );
+    }
+  }
+
   if (reconState?.status === 'error') {
     unavailableEvidences.push(
       `Domain & DNS Reconnaissance: ${reconState.errorMessage || 'Service temporarily offline'}`
