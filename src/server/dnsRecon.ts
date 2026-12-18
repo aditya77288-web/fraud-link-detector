@@ -65,7 +65,7 @@ export function isSpecialUseIpv6(ip: string): boolean {
   if (normalized.includes('.')) {
     const v4Part = normalized.split(':').pop() || '';
     if (isSpecialUseIpv4(v4Part)) return true;
-    if (normalized.startsWith('::ffff:') || normalized.startsWith('0:0:0:0:0:ffff:') || normalized.startsWith('::')) {
+    if (normalized.startsWith('::ffff:') || normalized.startsWith('0:0:0:0:0:ffff:')) {
       return false;
     }
   }
@@ -124,6 +124,10 @@ export function isSpecialUseIpv6(ip: string): boolean {
     const shift = BigInt(128 - prefixLength);
     return (addressValue >> shift) === (networkValue >> shift);
   };
+
+  // Deprecated IPv4-compatible IPv6 addresses (::/96) must never be treated as public.
+  // IPv4-mapped addresses are handled above using the embedded IPv4 classification.
+  if (inRange(normalized, '::', 96)) return true;
 
   if (
     inRange(normalized, '64:ff9b:1::', 48) ||

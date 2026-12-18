@@ -310,11 +310,13 @@ test('SSRF Protection: Rejects additional IANA non-globally-reachable IPv4 and I
 });
 
 // 15. SSRF Protection: IPv4-compatible IPv6 notation
-test('SSRF Protection: Rejects IPv4-compatible IPv6 notation with private addresses', () => {
+test('SSRF Protection: Rejects all deprecated IPv4-compatible IPv6 destinations', () => {
   assert.equal(isSpecialUseIpv6('::127.0.0.1'), true);
   assert.equal(isSpecialUseIpv6('::192.168.1.1'), true);
   assert.equal(isSpecialUseIpv6('::10.0.0.1'), true);
-  assert.equal(isSpecialUseIpv6('::93.184.215.14'), false);
+  assert.equal(isSpecialUseIpv6('::93.184.215.14'), true);
+  assert.equal(isSpecialUseIpv6('::5db8:d70e'), true); // Hex-encoded IPv4-compatible address
+  assert.equal(isSpecialUseIpv6('::ffff:5db8:d70e'), false); // Public IPv4-mapped address remains supported
 });
 
 // 16. SSRF Protection: Mixed public and private IP resolution (DNS rebinding)
