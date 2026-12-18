@@ -1,6 +1,6 @@
 # Repository Issue Register
 
-Reviewed base: `main` at `029207d1b2867dfee4b848d29e3b1c3d678005fc` (application fix), with documentation reconciled in subsequent commits.
+Reviewed base: `main` at `5ff5567f0ce05eed2554f4099aca9e2472dd62b8` before this verification-record update.
 Final review date: 2026-12-18
 
 This register separates fixed findings from residual risks and external configuration dependencies. The latest main CI run is #198 (322 tests, TypeScript check, production build, and high/critical dependency audit all passed; npm audit reported 0 vulnerabilities). Production smoke run #16 passed all 10 checks. The application fix is deployed to Vercel production and the deployment is READY. README, API test report, and case study totals have been updated to match this run.
@@ -97,7 +97,7 @@ Optional roadmap items from the supplied audit (report export, image sharing, fa
 - Application fix merged to main: `029207d1b2867dfee4b848d29e3b1c3d678005fc`. Subsequent documentation commits reconcile the public test totals.
 - GitHub Actions CI run #198 succeeded: 322 automated tests, TypeScript type-check, production build, and `npm audit --audit-level=high` all passed; npm audit reported 0 vulnerabilities.
 - Production smoke run #16 succeeded: 10 passed, 0 failed. It checked health, endpoint discovery, security headers, five unsafe-URL rejection routes, malformed JSON, oversized JSON, and unknown API route handling.
-- Vercel production deployment `dpl_fMGS96UGbigwPzcK6xLfa9xZ2BVB` is READY and serves the reviewed main commit.
+- Vercel production deployment `dpl_9jc5pknTTpsyfydQy9x1XbYZvnEA` is READY and serves main commit `5ff5567f0ce05eed2554f4099aca9e2472dd62b8`.
 - Environment metadata was read without decrypting secrets. `TRUST_PROXY=1` is configured; the Google Safe Browsing secret variable exists but its value and validity are not verifiable from masked metadata. URLhaus, PhishTank, and Upstash variables are absent from the visible production inventory.
 - No external provider requests using real user-submitted URLs were sent. Provider credentials, quotas, and live threat-feed behavior remain outside this verification.
 - No independent penetration test, labeled detection-accuracy evaluation, or browser-based CSP validation was performed. These are explicitly recorded limitations, not claimed completed work.
