@@ -576,7 +576,7 @@ export function generateScamAwarenessReport({
         (w.category === 'suspicious_url_structure' && w.severity !== 'low')
     ) || Boolean(isImpersonationThreat || isLookalikeThreat);
 
-  if (!hasSubstantiveWarning && assessment.score < 30) {
+  if (!hasSubstantiveWarning && !hasUnavailableChecks && assessment.score < 30) {
     const noThreatEvidences: string[] = [
       'All 11 structural heuristic checks passed (0 high-risk points triggered)',
       'Standard protocol and domain structure',
