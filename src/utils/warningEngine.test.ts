@@ -549,3 +549,66 @@ test('Warning Engine: Registered domain keywords alone do not create a phishing 
   const report = generateScamAwarenessReport({ parsedUrl: parseUrl('https://login.com/about') });
   assert.equal(report.warnings.some((warning) => warning.category === 'phishing_credential_theft'), false);
 });
+
+// Regression: multi-provider feed failures must appear in the Scam Awareness report.
+test('Warning Engine: Unconfigured and unavailable threat feeds are surfaced as inconclusive checks', () => {
+  const parsed = parseUrl('https://ordinary-example.test/page');
+  assert.ok(parsed);
+
+  const report = generateScamAwarenessReport({
+    parsedUrl: parsed,
+    threatCorrelationReport: {
+      url: 'https://ordinary-example.test/page',
+      assessment: 'Partially Available',
+      confidenceScore: 0,
+      summary: 'Some external feeds are unavailable or not configured.',
+      confirmedMaliciousCount: 0,
+      suspiciousSourceCount: 0,
+      cleanSourceCount: 0,
+      unavailableCount: 1,
+      unconfiguredCount: 1,
+      providers: [
+        {
+          providerId: 'urlhaus',
+          providerName: 'URLhaus (abuse.ch)',
+          status: 'unconfigured',
+          threatTypes: [],
+          confidence: 0,
+          evidence: [],
+          evaluatedAt: new Date().toISOString(),
+        },
+        {
+          providerId: 'phishtank',
+          providerName: 'PhishTank',
+          status: 'unavailable',
+          threatTypes: [],
+          confidence: 0,
+          evidence: [],
+          evaluatedAt: new Date().toISOString(),
+        },
+      ],
+      infrastructureCorrelation: {
+        isNewlyRegistered: false,
+        isUltraRecent: false,
+        dnsStatus: 'unresolved',
+        resolvedIps: [],
+        hasMailExchange: false,
+        observations: [],
+      },
+      evaluatedAt: new Date().toISOString(),
+      disclaimer: 'Test disclaimer',
+    },
+  });
+
+  assert.equal(report.hasUnavailableChecks, true);
+  const warning = report.warnings.find((item) => item.category === 'inconclusive_check');
+  assert.ok(warning, 'Must add an inconclusive warning when multi-provider feeds are unavailable');
+  assert.ok(warning.evidence.some((item) => item.includes('URLhaus') && item.includes('Not configured')));
+  assert.ok(warning.evidence.some((item) => item.includes('PhishTank') && item.includes('temporarily unavailable')));
+  assert.ok(warning.recommendedAction.includes('Do not interpret unavailable checks as a clean result'));
+  assert.equal(
+    report.warnings.some((item) => item.category === 'no_obvious_threat'),
+    false,
+    'Unavailable multi-provider feeds must suppress the no-obvious-threat finding'
+  );
+});
