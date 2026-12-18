@@ -110,7 +110,7 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000, maxClientR
     redisUrl = undefined;
   }
 
-  const redisConfigIncomplete = Boolean(redisUrlValue || redisToken) && !redisUrl;
+  const redisConfigIncomplete = Boolean(redisUrlValue || redisToken) && !(redisUrl && redisToken);
   const script = "local count=redis.call('INCR',KEYS[1]); if count==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return {count,redis.call('PTTL',KEYS[1])}";
 
   const cleanupTimer = setInterval(() => {
