@@ -1,44 +1,17 @@
-import {
-  Globe,
-  HelpCircle,
-  Lock,
-  Unlock,
-  Terminal,
-  AlertCircle,
-  CheckCircle2,
-  Copy,
-  Check,
-  ShieldAlert,
-  ShieldCheck,
-  AlertTriangle,
-  Info,
-  Loader2,
-  Database,
-  Network,
-  Calendar,
-  Mail,
-  Server,
-  GitCommit,
-  CornerDownRight,
-  ChevronDown,
-  Fingerprint,
-  Radio,
-  ExternalLink,
-  Activity,
-} from 'lucide-react';
 import { useState } from 'react';
 import { ParsedUrlDetails } from '../utils/urlParser';
 import { assessUrlRisk, RiskAssessment } from '../utils/riskEngine';
 import { ThreatIntelligenceState } from '../types/threat';
 import { ReconClientState } from '../types/recon';
 import { RedirectClientState } from '../types/redirect';
-import { ThreatIntelClientState, OverallThreatAssessment } from '../types/threatIntel';
+import { ThreatIntelClientState, ProviderThreatStatus } from '../types/threatIntel';
 import { ScreenshotPreviewCard } from './ScreenshotPreviewCard';
 import { UrlStructurePanel } from './UrlStructurePanel';
 import { generateScamAwarenessReport } from '../utils/warningEngine';
-import { ScamAwarenessReport, WarningSeverity } from '../types/warning';
-import { BrandImpersonationAnalysis, ImpersonationStatus } from '../types/brand';
+import { ScamAwarenessReport } from '../types/warning';
+import { BrandImpersonationAnalysis } from '../types/brand';
 import { analyzeBrandImpersonation } from '../utils/lookalikeEngine';
+import { defangUrl } from '../utils/defang';
 
 interface ScanResultsSectionProps {
   scannedResult: ParsedUrlDetails | null;
@@ -47,6 +20,8 @@ interface ScanResultsSectionProps {
   redirectState?: RedirectClientState;
   impersonationState?: BrandImpersonationAnalysis | null;
   threatIntelState?: ThreatIntelClientState;
+  sharedSourceLabel?: string | null;
+  onReturnToQueue?: () => void;
 }
 
 export function ScanResultsSection({
@@ -56,9 +31,15 @@ export function ScanResultsSection({
   redirectState = { status: 'idle', data: null },
   impersonationState,
   threatIntelState = { status: 'idle', data: null },
+  sharedSourceLabel = null,
+  onReturnToQueue,
 }: ScanResultsSectionProps) {
-  const [copied, setCopied] = useState(false);
+  const [copiedDefanged, setCopiedDefanged] = useState(false);
+  const [copiedRaw, setCopiedRaw] = useState(false);
   const [copiedHopIndex, setCopiedHopIndex] = useState<number | null>(null);
+  const [showRdapRaw, setShowRdapRaw] = useState(false);
+  const [showIntelDetails, setShowIntelDetails] = useState(false);
+  const [showHeuristicDetails, setShowHeuristicDetails] = useState(false);
   const [expandedWarnings, setExpandedWarnings] = useState<Record<string, boolean>>({});
 
   const toggleWarningExpanded = (warnId: string, defaultOpen: boolean) => {
@@ -68,380 +49,413 @@ export function ScanResultsSection({
     }));
   };
 
-  const handleCopyUrl = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyDefanged = (defanged: string) => {
+    navigator.clipboard?.writeText(defanged);
+    setCopiedDefanged(true);
+    setTimeout(() => setCopiedDefanged(false), 1800);
   };
 
-  const handleCopyHopUrl = (text: string, index: number) => {
-    navigator.clipboard.writeText(text);
-    setCopiedHopIndex(index);
-    setTimeout(() => setCopiedHopIndex(null), 2000);
+  const handleCopyRaw = (url: string) => {
+    navigator.clipboard?.writeText(url);
+    setCopiedRaw(true);
+    setTimeout(() => setCopiedRaw(false), 1800);
   };
+
+  const handleCopyHopUrl = (url: string, index: number) => {
+    navigator.clipboard?.writeText(defangUrl(url));
+    setCopiedHopIndex(index);
+    setTimeout(() => setCopiedHopIndex(null), 1800);
+  };
+
+  // Initial Empty Workbench State
+  if (!scannedResult) {
+    return (
+      <section
+        aria-labelledby="workbench-empty-heading"
+        className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-xl text-center flex flex-col items-center gap-gutter-md"
+      >
+        <div className="w-12 h-12 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center text-light-primary dark:text-dark-primary">
+          <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+            radar
+          </span>
+        </div>
+        <div className="max-w-md space-y-1.5">
+          <h2
+            id="workbench-empty-heading"
+            className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface"
+          >
+            Paste a URL above to begin your security check
+          </h2>
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Inspect URL tokens, multi-source threat feeds, redirect hops, and RDAP registration records without visiting the destination link.
+          </p>
+        </div>
+        {onReturnToQueue && (
+          <button
+            type="button"
+            onClick={onReturnToQueue}
+            className="px-gutter-lg py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg border border-light-primary dark:border-dark-primary hover:bg-light-primary-container dark:hover:bg-dark-primary-container hover:text-light-on-primary-container dark:hover:text-dark-on-primary-container transition-colors cursor-pointer"
+          >
+            Open Triage Queue &amp; Sample Vectors
+          </button>
+        )}
+      </section>
+    );
+  }
+
+  // Invalid URL State
+  if (!scannedResult.isValid) {
+    return (
+      <section aria-labelledby="validation-notice-heading" className="w-full">
+        <div className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-secondary dark:border-warning rounded p-gutter-lg flex items-start gap-gutter-md">
+          <span className="material-symbols-outlined text-[22px] text-light-secondary dark:text-warning shrink-0 mt-0.5" aria-hidden="true">
+            warning
+          </span>
+          <div className="min-w-0 flex-1 space-y-2">
+            <h2
+              id="validation-notice-heading"
+              className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface"
+            >
+              Validation Notice: Unable to parse URL
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              The provided input could not be parsed as an HTTP or HTTPS web address. Verify the URL format or paste a complete link.
+            </p>
+            <div className="p-gutter-sm rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface break-all">
+              {scannedResult.rawInput}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   const impersonation: BrandImpersonationAnalysis | null =
     impersonationState !== undefined
       ? impersonationState
-      : scannedResult?.isValid
-      ? analyzeBrandImpersonation(scannedResult)
-      : null;
+      : analyzeBrandImpersonation(scannedResult);
 
-  const assessment: RiskAssessment | null = scannedResult?.isValid
-    ? assessUrlRisk(scannedResult, impersonation)
-    : null;
+  const assessment: RiskAssessment = assessUrlRisk(scannedResult, impersonation);
+  const scamReport: ScamAwarenessReport = generateScamAwarenessReport({
+    parsedUrl: scannedResult,
+    assessment,
+    threatState,
+    reconState,
+    redirectState,
+    impersonationAnalysis: impersonation,
+    threatCorrelationReport: threatIntelState?.data,
+  });
 
-  const scamReport: ScamAwarenessReport | null = scannedResult?.isValid
-    ? generateScamAwarenessReport({
-        parsedUrl: scannedResult,
-        assessment,
-        threatState,
-        reconState,
-        redirectState,
-        impersonationAnalysis: impersonation,
-        threatCorrelationReport: threatIntelState?.data,
-      })
-    : null;
+  const defanged = defangUrl(scannedResult.normalizedUrl);
+  const isConfirmedThreat =
+    threatState.status === 'threat_detected' ||
+    threatIntelState?.data?.assessment === 'Confirmed Threat';
 
-  const getImpersonationStatusBadge = (status: ImpersonationStatus) => {
+  const effectiveLevel: 'High' | 'Medium' | 'Low' =
+    isConfirmedThreat || assessment.level === 'High'
+      ? 'High'
+      : assessment.level === 'Medium'
+      ? 'Medium'
+      : 'Low';
+
+  const effectiveScore = isConfirmedThreat
+    ? Math.max(assessment.score, 90)
+    : assessment.score;
+
+  const verdictBorderClass =
+    effectiveLevel === 'High'
+      ? 'border-light-error dark:border-danger'
+      : effectiveLevel === 'Medium'
+      ? 'border-light-secondary dark:border-warning'
+      : 'border-light-outline-variant dark:border-dark-outline-variant';
+
+  const verdictBadgeClass =
+    effectiveLevel === 'High'
+      ? 'bg-danger-container text-on-danger-container border-danger'
+      : effectiveLevel === 'Medium'
+      ? 'bg-warning-container text-on-warning-container border-warning'
+      : 'bg-success-container text-on-success-container border-success';
+
+  const verdictIconName =
+    effectiveLevel === 'High'
+      ? 'gpp_bad'
+      : effectiveLevel === 'Medium'
+      ? 'gpp_maybe'
+      : 'verified_user';
+
+  const lookalikeSummary = impersonation?.isLegitimateOfficial
+    ? `Official ${impersonation.suspectedBrand || 'domain'}`
+    : impersonation?.suspectedBrand
+    ? `${impersonation.suspectedBrand} (${impersonation.status})`
+    : impersonation?.status && impersonation.status !== 'No Similarity Detected'
+    ? impersonation.status
+    : 'No match detected';
+
+  const lookalikeTextClass = impersonation?.isLegitimateOfficial
+    ? 'text-light-primary dark:text-success'
+    : impersonation?.suspectedBrand ||
+      (impersonation?.status && impersonation.status !== 'No Similarity Detected')
+    ? 'text-light-error dark:text-danger'
+    : 'text-light-on-surface dark:text-dark-on-surface';
+
+  const domainAgeSummary =
+    reconState.status === 'checking'
+      ? 'Resolving RDAP...'
+      : reconState.status === 'completed' && reconState.data
+      ? reconState.data.rdap.status === 'available' &&
+        typeof reconState.data.rdap.domainAgeDays === 'number'
+        ? `${reconState.data.rdap.domainAgeDays.toLocaleString()} days${
+            reconState.data.rdap.registrationDate
+              ? ` (${new Date(reconState.data.rdap.registrationDate).toISOString().slice(0, 10)})`
+              : ''
+          }`
+        : reconState.data.isIpAddress
+        ? 'Direct IP host'
+        : reconState.data.rdap.status === 'redacted'
+        ? 'Date redacted'
+        : 'Unavailable'
+      : 'Unavailable';
+
+  const isYoungDomain =
+    reconState.status === 'completed' &&
+    typeof reconState.data?.rdap.domainAgeDays === 'number' &&
+    reconState.data.rdap.domainAgeDays <= 30;
+
+  const redirectDurationMs =
+    redirectState.status === 'completed' && redirectState.data
+      ? redirectState.data.hops.reduce((sum, hop) => sum + (hop.durationMs || 0), 0)
+      : 0;
+
+  const redirectSummary =
+    redirectState.status === 'checking'
+      ? 'Tracing hops...'
+      : redirectState.status === 'completed' && redirectState.data
+      ? redirectState.data.status === 'BLOCKED_SPECIAL_USE_IP'
+        ? 'Blocked destination'
+        : redirectState.data.totalRedirects === 0
+        ? redirectDurationMs > 0
+          ? `Direct (0 redirects · ${redirectDurationMs}ms)`
+          : 'Direct (0 redirects)'
+        : redirectDurationMs > 0
+        ? `${redirectState.data.totalRedirects} redirect(s) · ${redirectDurationMs}ms`
+        : `${redirectState.data.totalRedirects} redirect(s)`
+      : 'Unavailable';
+
+  const formatProviderBadge = (status: ProviderThreatStatus, threatTypes?: string[]) => {
     switch (status) {
-      case 'Possible Brand Impersonation':
+      case 'threat_detected':
         return {
-          badge: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
-          card: 'bg-rose-950/20 border-rose-500/30',
-          icon: ShieldAlert,
-          label: 'Possible Brand Impersonation',
+          text: threatTypes?.[0] || 'THREAT MATCH',
+          cls: 'bg-danger-container text-on-danger-container border-danger',
         };
-      case 'Unicode Homograph Detected':
-        return {
-          badge: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
-          card: 'bg-rose-950/20 border-rose-500/30',
-          icon: ShieldAlert,
-          label: 'Unicode Homograph Detected',
-        };
-      case 'Potential Lookalike':
-        return {
-          badge: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
-          card: 'bg-amber-950/15 border-amber-500/25',
-          icon: AlertTriangle,
-          label: 'Potential Lookalike',
-        };
-      case 'No Similarity Detected':
-        return {
-          badge: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
-          card: 'bg-emerald-950/10 border-emerald-500/20',
-          icon: ShieldCheck,
-          label: 'No Similarity Detected',
-        };
-      case 'Analysis Unavailable':
-      default:
-        return {
-          badge: 'text-slate-400 bg-slate-800 border-slate-700',
-          card: 'bg-slate-900/60 border-slate-800',
-          icon: HelpCircle,
-          label: 'Analysis Unavailable',
-        };
-    }
-  };
-
-  const getRiskLevelStyles = (level: string) => {
-    switch (level) {
-      case 'High':
-        return {
-          badge: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
-          bar: 'bg-rose-500',
-          text: 'text-rose-400',
-          border: 'border-rose-500/20',
-          icon: ShieldAlert,
-        };
-      case 'Medium':
-        return {
-          badge: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
-          bar: 'bg-amber-500',
-          text: 'text-amber-400',
-          border: 'border-amber-500/20',
-          icon: AlertTriangle,
-        };
-      default:
-        return {
-          badge: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
-          bar: 'bg-emerald-500',
-          text: 'text-emerald-400',
-          border: 'border-emerald-500/20',
-          icon: ShieldCheck,
-        };
-    }
-  };
-
-  const getWarningSeverityStyles = (severity: WarningSeverity) => {
-    switch (severity) {
-      case 'critical':
-        return {
-          badge: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
-          card: 'bg-rose-950/20 border-rose-500/30',
-          text: 'text-rose-400',
-          label: 'CRITICAL THREAT',
-          icon: ShieldAlert,
-        };
-      case 'high':
-        return {
-          badge: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
-          card: 'bg-rose-950/15 border-rose-500/25',
-          text: 'text-rose-400',
-          label: 'HIGH RISK',
-          icon: AlertTriangle,
-        };
-      case 'medium':
-        return {
-          badge: 'text-amber-400 bg-amber-500/10 border-amber-500/30',
-          card: 'bg-amber-950/15 border-amber-500/25',
-          text: 'text-amber-400',
-          label: 'MEDIUM RISK',
-          icon: AlertCircle,
-        };
-      case 'low':
-        return {
-          badge: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
-          card: 'bg-emerald-950/15 border-emerald-500/25',
-          text: 'text-emerald-400',
-          label: 'LOW RISK',
-          icon: ShieldCheck,
-        };
-      default: // info
-        return {
-          badge: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
-          card: 'bg-slate-900/60 border-slate-800',
-          text: 'text-cyan-400',
-          label: 'INCONCLUSIVE / INFO',
-          icon: Info,
-        };
-    }
-  };
-
-  const getConfidenceBadge = (confidence: string) => {
-    switch (confidence) {
-      case 'confirmed':
-        return 'bg-rose-500/20 text-rose-300 border-rose-500/30';
       case 'suspicious':
-        return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
-      case 'inconclusive':
-        return 'bg-slate-800 text-slate-300 border-slate-700';
-      default:
-        return 'bg-blue-500/20 text-blue-300 border-blue-500/30';
-    }
-  };
-
-  const getThreatAssessmentStyles = (assessmentValue: OverallThreatAssessment) => {
-    switch (assessmentValue) {
-      case 'Confirmed Threat':
-      case 'High-Risk Intelligence Match':
         return {
-          badge: 'text-rose-400 bg-rose-500/15 border-rose-500/30',
-          card: 'bg-rose-950/20 border-rose-500/30',
-          text: 'text-rose-400',
-          bar: 'bg-rose-500',
-          icon: ShieldAlert,
+          text: 'SUSPICIOUS',
+          cls: 'bg-warning-container text-on-warning-container border-warning',
         };
-      case 'Conflicting Intelligence':
+      case 'clean':
         return {
-          badge: 'text-amber-400 bg-amber-500/15 border-amber-500/30',
-          card: 'bg-amber-950/20 border-amber-500/30',
-          text: 'text-amber-400',
-          bar: 'bg-amber-500',
-          icon: AlertTriangle,
+          text: 'CLEAN',
+          cls: 'bg-success-container text-on-success-container border-success',
         };
-      case 'Suspicious Intelligence':
+      case 'unconfigured':
         return {
-          badge: 'text-amber-400 bg-amber-500/15 border-amber-500/30',
-          card: 'bg-amber-950/15 border-amber-500/25',
-          text: 'text-amber-400',
-          bar: 'bg-amber-500',
-          icon: AlertTriangle,
+          text: 'UNCONFIGURED',
+          cls: 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant',
         };
-      case 'No Known Threat Records':
-        return {
-          badge: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30',
-          card: 'bg-emerald-950/10 border-emerald-500/20',
-          text: 'text-emerald-400',
-          bar: 'bg-emerald-500',
-          icon: ShieldCheck,
-        };
-      case 'Partially Available':
-        return {
-          badge: 'text-blue-400 bg-blue-500/15 border-blue-500/30',
-          card: 'bg-blue-950/15 border-blue-500/20',
-          text: 'text-blue-400',
-          bar: 'bg-blue-500',
-          icon: Info,
-        };
-      case 'Intelligence Unavailable':
-        return {
-          badge: 'text-amber-400 bg-amber-500/15 border-amber-500/30',
-          card: 'bg-amber-950/15 border-amber-500/20',
-          text: 'text-amber-400',
-          bar: 'bg-amber-500',
-          icon: AlertTriangle,
-        };
-      case 'Insufficient Intelligence':
       default:
         return {
-          badge: 'text-slate-400 bg-slate-800 border-slate-700',
-          card: 'bg-slate-900/60 border-slate-800',
-          text: 'text-slate-400',
-          bar: 'bg-slate-600',
-          icon: HelpCircle,
+          text: 'UNAVAILABLE',
+          cls: 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-secondary dark:text-warning border-light-outline-variant dark:border-dark-outline-variant',
         };
     }
   };
-
-  const riskStyles = assessment ? getRiskLevelStyles(assessment.level) : null;
-  const RiskIcon = riskStyles?.icon || Info;
 
   return (
-    <section aria-labelledby="scan-results-heading" className="w-full">
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-xl shadow-slate-950/40 backdrop-blur-sm">
-        {/* Title */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <Terminal className="w-5 h-5 text-blue-400" aria-hidden="true" />
-            <h2 id="scan-results-heading" className="text-lg font-bold text-white tracking-tight">
-              Scan Results
-            </h2>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+      {/* Left Primary Column (8 cols / ~66%) */}
+      <div className="lg:col-span-8 flex flex-col gap-gutter-lg min-w-0">
+        {/* Optional Shared Source Context Bar */}
+        {sharedSourceLabel && (
+          <div className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <span className="font-label text-label-sm text-light-primary dark:text-dark-primary flex items-center gap-gutter-xs">
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">share</span>
+              <span>{sharedSourceLabel}</span>
+            </span>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+              {scannedResult.scannedAt}
+            </span>
           </div>
-          {scannedResult && (
-            <div className="text-xs text-slate-400 font-mono tabular-nums">
-              Processed: {scannedResult.scannedAt}
-            </div>
-          )}
-        </div>
+        )}
 
-        {/* Content */}
-        {!scannedResult ? (
-          /* Initial Empty State */
-          <div className="py-12 sm:py-16 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-800/80 border border-slate-700/60 flex items-center justify-center mx-auto mb-4 text-slate-400">
-              <Globe className="w-6 h-6 text-slate-400" aria-hidden="true" />
-            </div>
-            <p className="text-base sm:text-lg text-slate-300 font-medium max-w-md mx-auto">
-              Paste a URL above to begin your security check.
-            </p>
-            <p className="text-xs sm:text-sm text-slate-500 mt-2 max-w-sm mx-auto">
-              Inspect link structure, protocols, and subdomains safely without opening or navigating to the link.
-            </p>
-          </div>
-        ) : !scannedResult.isValid ? (
-          /* Invalid URL State - Strict validation message, no misleading risk score */
-          <div className="py-8">
-            <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200">
-              <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-sm">Validation Notice: Unable to parse URL</p>
-                <p className="text-xs text-amber-300/80 mt-1">
-                  The provided text does not appear to be a valid web URL. Please verify the URL structure or paste a complete web address.
-                </p>
-                <div className="mt-2 text-xs font-mono bg-slate-950/70 p-2 rounded text-slate-300 break-all">
-                  {scannedResult.rawInput}
+        {/* 1. Risk Verdict Banner */}
+        <section
+          aria-labelledby="verdict-heading"
+          className={`bg-light-surface-container-low dark:bg-dark-surface-container-low border ${verdictBorderClass} rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter ease-surface-enter`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div className="flex items-start gap-gutter-md min-w-0">
+              <div
+                className={`w-10 h-10 rounded border flex items-center justify-center shrink-0 ${verdictBadgeClass}`}
+              >
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  {verdictIconName}
+                </span>
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-gutter-sm mb-gutter-xs">
+                  <span
+                    role="status"
+                    className={`inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm border font-label text-label-sm ${verdictBadgeClass}`}
+                  >
+                    {effectiveLevel.toUpperCase()} RISK
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    Score {effectiveScore} / 100 · Evaluated {scannedResult.scannedAt}
+                  </span>
                 </div>
+                <h2
+                  id="verdict-heading"
+                  className="font-headline text-headline-md sm:text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance"
+                >
+                  {isConfirmedThreat
+                    ? 'Confirmed threat feed match detected for this destination'
+                    : assessment.summaryMessage}
+                </h2>
               </div>
             </div>
+
+            <div className="flex items-center gap-gutter-sm shrink-0">
+              <button
+                type="button"
+                id="copy-defanged-btn"
+                onClick={() => handleCopyDefanged(defanged)}
+                className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-lg text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change active:scale-[0.98] whitespace-nowrap cursor-pointer"
+              >
+                <span
+                  className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary"
+                  aria-hidden="true"
+                >
+                  {copiedDefanged ? 'check' : 'content_copy'}
+                </span>
+                <span>{copiedDefanged ? 'Copied Defanged URL' : 'Copy Defanged URL'}</span>
+              </button>
+            </div>
           </div>
-        ) : assessment ? (
-          /* Scanned Result with Client-Side Risk Assessment Engine */
-          <div className="pt-5 space-y-6">
-            {/* 1. Transparent Risk Assessment Scorecard */}
-            <div className={`bg-slate-950/90 border ${riskStyles?.border || 'border-slate-800'} rounded-xl p-5 shadow-lg`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
-                <div className="flex items-start gap-3">
-                  <div className={`p-2.5 rounded-xl border ${riskStyles?.badge}`}>
-                    <RiskIcon className="w-6 h-6" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                        Client-Side Risk Assessment
-                      </span>
-                      <span
-                        className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${riskStyles?.badge}`}
-                      >
-                        {assessment.level} Risk
-                      </span>
-                    </div>
-                    <h3 className="text-base sm:text-lg font-bold text-white mt-0.5">
-                      {assessment.summaryMessage}
-                    </h3>
-                  </div>
-                </div>
 
-                {/* Numerical Score Gauge */}
-                <div className="sm:text-right shrink-0 bg-slate-900/80 border border-slate-800 px-4 py-2.5 rounded-xl">
-                  <div className="text-[11px] text-slate-400 uppercase font-semibold">
-                    Heuristic Risk Score
-                  </div>
-                  <div className="text-2xl font-extrabold font-mono tabular-nums text-white flex items-baseline sm:justify-end gap-1">
-                    <span className={riskStyles?.text}>{assessment.score}</span>
-                    <span className="text-xs text-slate-500 font-normal">/ 100</span>
-                  </div>
-                </div>
-              </div>
+          {/* Defanged URL Strip */}
+          <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+            <code
+              className={`font-mono text-mono-md break-all select-all ${
+                effectiveLevel === 'High'
+                  ? 'text-light-error dark:text-danger'
+                  : effectiveLevel === 'Medium'
+                  ? 'text-light-secondary dark:text-warning'
+                  : 'text-light-primary dark:text-success'
+              }`}
+            >
+              {defanged}
+            </code>
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+              Defanged for safe sharing
+            </span>
+          </div>
 
-              {/* Visual Score Meter Bar */}
-              <div className="mt-3">
-                <div className="w-full h-2 bg-slate-800/80 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-300 ${riskStyles?.bar}`}
-                    style={{ width: `${Math.max(4, assessment.score)}%` }}
-                  />
-                </div>
-                <div className="flex justify-between text-[11px] text-slate-500 font-mono mt-1">
-                  <span>0 (No patterns)</span>
-                  <span>30 (Medium threshold)</span>
-                  <span>60 (High threshold)</span>
-                  <span>100</span>
-                </div>
-              </div>
+          {/* Key Triggered Signals 3-column Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+            <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-gutter-xs">
+                Lookalike Match
+              </span>
+              <span className={`font-title text-title-sm block truncate ${lookalikeTextClass}`} title={lookalikeSummary}>
+                {lookalikeSummary}
+              </span>
+            </div>
 
-              {/* Detected Heuristic Indicators */}
-              <div className="mt-5">
-                <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2.5">
-                  Detected Heuristic Indicators ({assessment.indicators.length})
-                </div>
+            <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-gutter-xs">
+                Domain Age
+              </span>
+              <span
+                className={`font-title text-title-sm tabular-nums block truncate ${
+                  isYoungDomain
+                    ? 'text-light-secondary dark:text-warning'
+                    : 'text-light-on-surface dark:text-dark-on-surface'
+                }`}
+                title={domainAgeSummary}
+              >
+                {domainAgeSummary}
+              </span>
+            </div>
 
+            <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md">
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-gutter-xs">
+                Redirect Chain
+              </span>
+              <span
+                className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface tabular-nums block truncate"
+                title={redirectSummary}
+              >
+                {redirectSummary}
+              </span>
+            </div>
+          </div>
+
+          {/* Expandable Heuristic Rules & Scam Awareness Guidance */}
+          <button
+            type="button"
+            onClick={() => setShowHeuristicDetails((prev) => !prev)}
+            aria-expanded={showHeuristicDetails}
+            className="w-full flex items-center justify-between px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors cursor-pointer"
+          >
+            <span className="tabular-nums">
+              Heuristic Rules ({assessment.indicators.length}) &amp; Scam Warnings ({scamReport.warnings.length})
+            </span>
+            <span
+              className={`material-symbols-outlined text-[16px] transition-transform duration-state-change ${
+                showHeuristicDetails ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            >
+              expand_more
+            </span>
+          </button>
+
+          {showHeuristicDetails && (
+            <div className="flex flex-col gap-gutter-md pt-gutter-xs">
+              {/* Triggered Heuristic Rules */}
+              <div className="flex flex-col gap-gutter-sm">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Triggered Structural Rules ({assessment.indicators.length})
+                </span>
                 {assessment.indicators.length === 0 ? (
-                  <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-start gap-3">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-sm font-semibold text-emerald-400">
-                        No obvious suspicious patterns detected
-                      </p>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        None of the 11 structural risk rules were triggered. However, please note that the absence of obvious patterns does not guarantee that a link or website is safe or trustworthy.
-                      </p>
-                    </div>
+                  <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    No suspicious structural rules triggered locally. Note that clean structural scoring does not guarantee a site is trustworthy.
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {assessment.indicators.map((indicator) => (
+                  <div className="flex flex-col gap-gutter-xs">
+                    {assessment.indicators.map((ind) => (
                       <div
-                        key={indicator.id}
-                        className="p-3 rounded-lg bg-slate-900/80 border border-slate-800/80 flex items-start justify-between gap-3"
+                        key={ind.id}
+                        className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm flex items-start justify-between gap-gutter-md"
                       >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-bold text-slate-200">
-                              Rule {indicator.ruleNumber}: {indicator.name}
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-gutter-sm">
+                            <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                              Rule {ind.ruleNumber}: {ind.name}
                             </span>
-                            {indicator.evidence && (
-                              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-blue-300">
-                                {indicator.evidence}
-                              </span>
+                            {ind.evidence && (
+                              <code className="font-mono text-mono-sm text-light-primary dark:text-dark-primary break-all">
+                                {ind.evidence}
+                              </code>
                             )}
                           </div>
-                          <p className="text-xs text-slate-300 leading-relaxed">
-                            {indicator.explanation}
+                          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {ind.explanation}
                           </p>
                         </div>
-                        <span className="shrink-0 text-xs font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded">
-                          +{indicator.points} pts
+                        <span className="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container border border-warning shrink-0 tabular-nums">
+                          +{ind.points}
                         </span>
                       </div>
                     ))}
@@ -449,1286 +463,532 @@ export function ScanResultsSection({
                 )}
               </div>
 
-              {/* Heuristic Disclaimer */}
-              <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-start gap-2 text-xs text-slate-400">
-                <Info className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                <p>
-                  <strong className="text-slate-300">Heuristic Engine Notice:</strong> {assessment.disclaimer}
-                </p>
-              </div>
-            </div>
-
-            {/* FEATURE: Evidence-Based Scam Awareness Warning Engine */}
-            {scamReport && (
-              <div
-                className="bg-slate-950/90 border border-slate-800 rounded-xl p-5 shadow-lg space-y-4 transition-all"
-                aria-labelledby="scam-warnings-heading"
-              >
-                {/* Section Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-800/80">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                      <ShieldAlert className="w-5 h-5" aria-hidden="true" />
+              {/* Brand & Domain Impersonation Analysis */}
+              {impersonation && (
+                <div className="flex flex-col gap-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-md">
+                  <div className="flex items-center justify-between gap-gutter-sm">
+                    <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Brand &amp; Domain Impersonation Analysis
+                    </span>
+                    <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
+                      {impersonation.status}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-xs font-mono text-mono-sm">
+                    <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                        Registrable (eTLD+1)
+                      </span>
+                      <span className="text-light-on-surface dark:text-dark-on-surface break-all">
+                        {impersonation.registrableDomain || 'N/A'}
+                      </span>
                     </div>
-                    <div>
-                      <h3
-                        id="scam-warnings-heading"
-                        className="text-base font-bold text-white tracking-tight flex items-center gap-2"
-                      >
-                        Scam Awareness Warning Engine
-                        <span className="text-xs font-mono font-normal px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-                          {scamReport.warnings.length} finding(s)
-                        </span>
-                      </h3>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        Evidence-based safety guidance, scam scenarios, and practical next steps
-                      </p>
+                    <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                        Target Brand
+                      </span>
+                      <span className="text-light-on-surface dark:text-dark-on-surface">
+                        {impersonation.suspectedBrand || 'None detected'}
+                      </span>
+                    </div>
+                    <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                        Official Domain
+                      </span>
+                      <span className="text-light-on-surface dark:text-dark-on-surface">
+                        {impersonation.officialDomain || 'N/A'}
+                      </span>
                     </div>
                   </div>
-
-                  {/* Summary Guidance Badge */}
-                  <div className="self-start sm:self-auto">
-                    {scamReport.hasConfirmedThreat ? (
-                      <span className="text-xs font-semibold px-3 py-1 rounded-full border text-rose-400 bg-rose-500/10 border-rose-500/30">
-                        Confirmed Threat Match
-                      </span>
-                    ) : scamReport.overallRiskLevel === 'High' ? (
-                      <span className="text-xs font-semibold px-3 py-1 rounded-full border text-rose-400 bg-rose-500/10 border-rose-500/30">
-                        High Concern Indicators
-                      </span>
-                    ) : scamReport.overallRiskLevel === 'Medium' ? (
-                      <span className="text-xs font-semibold px-3 py-1 rounded-full border text-amber-400 bg-amber-500/10 border-amber-500/30">
-                        Suspicious Indicators
-                      </span>
-                    ) : (
-                      <span className="text-xs font-semibold px-3 py-1 rounded-full border text-emerald-400 bg-emerald-500/10 border-emerald-500/30">
-                        Standard Web Structure
-                      </span>
+                  {impersonation.homoglyphDetails &&
+                    impersonation.homoglyphDetails.deceptiveChars.length > 0 && (
+                      <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-error dark:border-danger rounded-sm p-gutter-sm font-mono text-mono-sm text-light-error dark:text-danger">
+                        Decoded: {impersonation.homoglyphDetails.decodedUnicode} → Normalized: {impersonation.homoglyphDetails.normalizedRepresentation}
+                      </div>
                     )}
-                  </div>
                 </div>
+              )}
 
-                {/* Primary Guidance Banner */}
-                <div
-                  className={`p-3.5 rounded-xl border text-xs sm:text-sm font-medium flex items-start gap-3 ${
-                    scamReport.hasConfirmedThreat || scamReport.overallRiskLevel === 'High'
-                      ? 'bg-rose-950/25 border-rose-500/30 text-rose-200'
-                      : scamReport.overallRiskLevel === 'Medium'
-                      ? 'bg-amber-950/20 border-amber-500/30 text-amber-200'
-                      : 'bg-blue-950/20 border-blue-500/30 text-slate-200'
-                  }`}
-                >
-                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-current" aria-hidden="true" />
-                  <div className="space-y-1">
-                    <p className="font-semibold">{scamReport.summaryGuidance}</p>
-                  </div>
+              {/* Scam Awareness Warnings */}
+              <div className="flex flex-col gap-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-md">
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Scam Awareness Guidance
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {scamReport.warnings.length} finding(s)
+                  </span>
                 </div>
-
-                {/* Warning Cards List */}
-                <div className="space-y-3 pt-1">
-                  {scamReport.warnings.map((warn) => {
-                    const styles = getWarningSeverityStyles(warn.severity);
-                    const WarnIcon = styles.icon;
-                    const confidenceBadgeClass = getConfidenceBadge(warn.confidence);
-                    const isDefaultOpen = warn.severity === 'critical';
-                    const isOpen =
-                      expandedWarnings[warn.id] !== undefined
-                        ? expandedWarnings[warn.id]
-                        : isDefaultOpen;
-
-                    return (
-                      <div
-                        key={warn.id}
-                        className={`p-4 rounded-xl border ${styles.card} transition-all space-y-3`}
-                      >
-                        {/* Warning Header */}
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <WarnIcon className={`w-4 h-4 ${styles.text} shrink-0`} aria-hidden="true" />
-                            <span className="text-sm font-bold text-white">{warn.title}</span>
-                          </div>
-
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {/* Accessible severity badge with explicit text */}
-                            <span
-                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${styles.badge}`}
-                            >
-                              {styles.label}
-                            </span>
-                            {/* Confidence / Status label */}
-                            <span
-                              className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded-full border ${confidenceBadgeClass}`}
-                            >
-                              {warn.confidence}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Observed Evidence Chips - Primary evidence immediately visible */}
-                        {warn.evidence && warn.evidence.length > 0 && (
-                          <div className="space-y-1.5 bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
-                              Observed Evidence ({warn.evidence.length})
-                            </span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {warn.evidence.map((ev, i) => (
-                                <span
-                                  key={i}
-                                  className="text-xs font-mono bg-slate-900 border border-slate-700/80 text-blue-300 px-2 py-1 rounded"
-                                >
-                                  {ev}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Practical Recommendation - Primary action immediately visible */}
-                        <div className="p-3 rounded-lg bg-slate-900/90 border border-slate-800 text-xs text-slate-200 flex items-start gap-2.5">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                          <div>
-                            <span className="font-semibold text-white block mb-0.5">
-                              Recommended Action:
-                            </span>
-                            <span className="text-slate-300 leading-relaxed">
-                              {warn.recommendedAction}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Secondary Technical Explanations & Scenario - Accessible Expandable Section */}
-                        {(warn.explanation || warn.potentialScamScenario) && (
-                          <div className="rounded-lg bg-slate-950/60 border border-slate-800/80 overflow-hidden">
-                            <button
-                              type="button"
-                              onClick={() => toggleWarningExpanded(warn.id, isDefaultOpen)}
-                              aria-expanded={isOpen}
-                              aria-controls={`warning-details-${warn.id}`}
-                              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 transition-colors cursor-pointer select-none focus:outline-none focus:ring-1 focus:ring-blue-500/50"
-                            >
-                              <span className="font-semibold text-[11px] uppercase tracking-wider flex items-center gap-1.5 text-slate-400">
-                                <Info className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
-                                Technical Breakdown & Threat Analysis
-                              </span>
-                              <span className="flex items-center gap-1 text-[11px] text-slate-400">
-                                <span>{isOpen ? 'Hide technical details' : 'Show technical details'}</span>
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                                    isOpen ? 'rotate-180' : ''
-                                  }`}
-                                  aria-hidden="true"
-                                />
-                              </span>
-                            </button>
-
-                            {isOpen && (
-                              <div
-                                id={`warning-details-${warn.id}`}
-                                className="p-3 pt-2.5 space-y-2.5 border-t border-slate-800/60 bg-slate-950/80 text-xs"
-                              >
-                                {warn.explanation && (
-                                  <div>
-                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-0.5">
-                                      Why this matters / Technical Context:
-                                    </span>
-                                    <p className="text-xs text-slate-300 leading-relaxed">
-                                      {warn.explanation}
-                                    </p>
-                                  </div>
-                                )}
-
-                                {warn.potentialScamScenario && (
-                                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200 flex items-start gap-2.5">
-                                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-                                    <div>
-                                      <span className="font-semibold text-amber-300 block mb-0.5">
-                                        Possible Scam Scenario:
-                                      </span>
-                                      <span className="text-amber-200/90 leading-relaxed">
-                                        {warn.potentialScamScenario}
-                                      </span>
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Bottom Disclaimer */}
-                <div className="pt-2 border-t border-slate-800/80 flex items-start gap-2 text-[11px] text-slate-400">
-                  <Info className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                  <p>
-                    <strong className="text-slate-300">Warning Engine Notice:</strong> {scamReport.disclaimer}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* 2. Threat Intelligence Feed: Google Safe Browsing */}
-            {threatState && threatState.status !== 'idle' && (
-              <div
-                className={`rounded-xl border p-4 sm:p-5 transition-all shadow-md ${
-                  threatState.status === 'threat_detected'
-                    ? 'bg-rose-950/20 border-rose-500/30 text-rose-200'
-                    : threatState.status === 'clean'
-                    ? 'bg-blue-950/20 border-blue-500/30 text-slate-200'
-                    : threatState.status === 'checking'
-                    ? 'bg-slate-950/70 border-slate-800 text-slate-300'
-                    : threatState.status === 'unavailable'
-                    ? 'bg-amber-500/10 border-amber-500/20 text-amber-200'
-                    : 'bg-slate-950/60 border-slate-800 text-slate-300'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3 mb-2">
-                  <div className="flex items-center gap-2">
-                    <Database className="w-4 h-4 text-blue-400" aria-hidden="true" />
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                      External Threat Intelligence · Google Safe Browsing
-                    </span>
-                  </div>
-
-                  {threatState.status === 'checking' && (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-blue-400 font-mono">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Checking...
-                    </span>
-                  )}
-                  {threatState.status === 'threat_detected' && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                      Threat Detected
-                    </span>
-                  )}
-                  {threatState.status === 'clean' && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                      Clean Record
-                    </span>
-                  )}
-                  {threatState.status === 'unconfigured' && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-slate-800 text-slate-400 border border-slate-700">
-                      Unconfigured
-                    </span>
-                  )}
-                  {threatState.status === 'unavailable' && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                      Unavailable
-                    </span>
-                  )}
-                </div>
-
-                {/* State: Checking */}
-                {threatState.status === 'checking' && (
-                  <div className="flex items-center gap-3 py-1 text-xs text-slate-400">
-                    <p>Querying Google Safe Browsing v5 database via server proxy...</p>
-                  </div>
-                )}
-
-                {/* State: Threat Detected */}
-                {threatState.status === 'threat_detected' && (
-                  <div className="space-y-2">
-                    <div className="flex items-start gap-2.5 text-rose-300 font-semibold text-sm">
-                      <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                      <div>
-                        <p>High-Concern Threat Record Detected by Google Safe Browsing</p>
-                        {threatState.threatTypes && threatState.threatTypes.length > 0 && (
-                          <p className="text-xs font-mono text-rose-400 mt-1">
-                            Flagged Threat Category: {threatState.threatTypes.join(', ')}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <p className="text-xs text-rose-200/90 leading-relaxed">
-                      This destination address is explicitly cataloged as an active threat in Google Safe Browsing feeds. Do not navigate to this site, download files, or submit login credentials.
-                    </p>
-                  </div>
-                )}
-
-                {/* State: Clean Record */}
-                {threatState.status === 'clean' && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-emerald-400 font-semibold text-sm">
-                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>No threat records found in Google Safe Browsing. This does not guarantee the URL is safe.</span>
-                    </div>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      Zero matches were returned by the Safe Browsing list at this time. However, newly registered phishing campaigns and evasive domains may not yet be cataloged in public threat lists. Always verify sender identity directly.
-                    </p>
-                  </div>
-                )}
-
-                {/* State: Unconfigured */}
-                {threatState.status === 'unconfigured' && (
-                  <div className="space-y-1 text-xs text-slate-400">
-                    <div className="flex items-center gap-2 text-slate-300 font-medium">
-                      <Info className="w-4 h-4 text-blue-400 shrink-0" />
-                      <span>Threat intelligence is not configured on this server. Running offline structural heuristic mode only.</span>
-                    </div>
-                    <p className="text-slate-500">
-                      Local heuristic risk analysis, port checks, credential detection, and structural decomposition above remain 100% active and functional.
-                    </p>
-                  </div>
-                )}
-
-                {/* State: Temporarily Unavailable */}
-                {threatState.status === 'unavailable' && (
-                  <div className="space-y-1 text-xs text-amber-300">
-                    <div className="flex items-center gap-2 font-medium">
-                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>Threat intelligence service is temporarily unavailable. Local heuristic analysis remains active.</span>
-                    </div>
-                    <p className="text-xs text-amber-200/80">
-                      The server-side threat check could not be completed at this time. Please rely on the client-side structural analysis and exercise caution.
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* FEATURE: Advanced Threat Intelligence Correlation */}
-            {threatIntelState && threatIntelState.status !== 'idle' && (
-              <div
-                className="bg-slate-950/90 border border-slate-800 rounded-xl p-5 shadow-lg space-y-4 transition-all"
-                aria-labelledby="threat-intel-heading"
-              >
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-800/80">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-400">
-                      <Radio className="w-5 h-5" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3
-                        id="threat-intel-heading"
-                        className="text-base font-bold text-white tracking-tight flex items-center gap-2"
-                      >
-                        Advanced Threat Intelligence Correlation
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Multi-Source Threat Feeds · Consensus Resolution · Infrastructure Correlation
-                      </p>
-                    </div>
-                  </div>
-
-                  {threatIntelState.status === 'checking' && (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-sky-400 font-mono self-start sm:self-auto">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Correlating Feeds...
-                    </span>
-                  )}
-
-                  {threatIntelState.status === 'completed' && threatIntelState.data && (() => {
-                    const styles = getThreatAssessmentStyles(threatIntelState.data.assessment);
-                    const AssessmentIcon = styles.icon;
-                    return (
-                      <span className={`inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full font-bold border self-start sm:self-auto ${styles.badge}`}>
-                        <AssessmentIcon className="w-3.5 h-3.5" />
-                        {threatIntelState.data.assessment}
-                      </span>
-                    );
-                  })()}
-
-                  {threatIntelState.status === 'error' && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                      Correlation Unavailable
-                    </span>
-                  )}
-                </div>
-
-                {/* Loading state */}
-                {threatIntelState.status === 'checking' && (
-                  <div className="flex items-center gap-3 py-3 text-xs text-slate-400">
-                    <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
-                    <p>Concurrently querying Google Safe Browsing v5, URLhaus (abuse.ch), and community threat feeds...</p>
-                  </div>
-                )}
-
-                {/* Error state */}
-                {threatIntelState.status === 'error' && (
-                  <div className="p-3 bg-amber-950/20 border border-amber-500/20 rounded-lg text-xs text-amber-200/90 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <p>{threatIntelState.errorMessage || 'Threat intelligence correlation service is temporarily unavailable.'}</p>
-                  </div>
-                )}
-
-                {/* Completed Report */}
-                {threatIntelState.status === 'completed' && threatIntelState.data && (() => {
-                  const report = threatIntelState.data;
-                  const styles = getThreatAssessmentStyles(report.assessment);
+                <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                  {scamReport.summaryGuidance}
+                </p>
+                {scamReport.warnings.map((warn) => {
+                  const defaultOpen = warn.severity === 'critical';
+                  const isOpen =
+                    expandedWarnings[warn.id] !== undefined
+                      ? expandedWarnings[warn.id]
+                      : defaultOpen;
+                  const sevBadge =
+                    warn.severity === 'critical' || warn.severity === 'high'
+                      ? 'bg-danger-container text-on-danger-container border-danger'
+                      : warn.severity === 'medium'
+                      ? 'bg-warning-container text-on-warning-container border-warning'
+                      : 'bg-success-container text-on-success-container border-success';
 
                   return (
-                    <div className="space-y-4">
-                      {/* Summary Banner & Confidence Meter */}
-                      <div className={`p-4 rounded-xl border ${styles.card} space-y-3`}>
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <p className="text-xs sm:text-sm font-medium text-slate-200 leading-relaxed">
-                            {report.summary}
-                          </p>
-                          <div className="shrink-0 flex items-center gap-2">
-                            <span className="text-xs text-slate-400 uppercase tracking-wider font-mono">Threat Confidence:</span>
-                            <span className="text-sm font-bold text-white font-mono">{report.confidenceScore}/100</span>
-                          </div>
-                        </div>
-
-                        {/* Confidence Bar */}
-                        <div className="w-full bg-slate-900/80 rounded-full h-2 overflow-hidden border border-slate-800">
-                          <div
-                            className={`h-full transition-all duration-500 ${styles.bar}`}
-                            style={{ width: `${Math.max(4, report.confidenceScore)}%` }}
-                          />
-                        </div>
-
-                        {/* Counts Breakdown Pills */}
-                        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                          <span className={`px-2 py-0.5 rounded border font-mono ${report.confirmedMaliciousCount > 0 ? 'bg-rose-500/20 text-rose-300 border-rose-500/30 font-bold' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
-                            Threat Matches: {report.confirmedMaliciousCount}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded border font-mono ${report.suspiciousSourceCount > 0 ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
-                            Suspicious Sources: {report.suspiciousSourceCount}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded border font-mono ${report.cleanSourceCount > 0 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-slate-900 text-slate-400 border-slate-800'}`}>
-                            Clean Records: {report.cleanSourceCount}
-                          </span>
-                          {(report.unavailableCount > 0 || report.unconfiguredCount > 0) && (
-                            <span className="px-2 py-0.5 rounded border bg-slate-900 text-slate-400 border-slate-800 font-mono">
-                              Offline / Unconfigured: {report.unavailableCount + report.unconfiguredCount}
-                            </span>
-                          )}
-                        </div>
+                    <div
+                      key={warn.id}
+                      className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md flex flex-col gap-gutter-sm"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                        <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                          {warn.title}
+                        </span>
+                        <span className={`font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm border ${sevBadge}`}>
+                          {warn.severity.toUpperCase()} · {warn.confidence}
+                        </span>
                       </div>
 
-                      {/* Providers Breakdown Grid */}
-                      <div>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
-                          <Activity className="w-3.5 h-3.5 text-sky-400" />
-                          Individual Threat Feed Diagnostics
-                        </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                          {report.providers.map((p) => {
-                            const isThreat = p.status === 'threat_detected';
-                            const isClean = p.status === 'clean';
-                            const isSuspicious = p.status === 'suspicious';
-                            const isUnconfigured = p.status === 'unconfigured';
-
-                            return (
-                              <div
-                                key={p.providerId}
-                                className={`p-3.5 rounded-lg border text-xs flex flex-col justify-between transition-all ${
-                                  isThreat
-                                    ? 'bg-rose-950/25 border-rose-500/30 text-rose-200'
-                                    : isSuspicious
-                                    ? 'bg-amber-950/20 border-amber-500/25 text-amber-200'
-                                    : isClean
-                                    ? 'bg-slate-900/70 border-slate-800 text-slate-300'
-                                    : 'bg-slate-900/40 border-slate-800/80 text-slate-400'
-                                }`}
-                              >
-                                <div>
-                                  <div className="flex items-start justify-between gap-1 mb-2">
-                                    <span className="font-semibold text-slate-200">{p.providerName}</span>
-                                    <span
-                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border shrink-0 ${
-                                        isThreat
-                                          ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
-                                          : isSuspicious
-                                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                                          : isClean
-                                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                          : isUnconfigured
-                                          ? 'bg-slate-800 text-slate-400 border-slate-700'
-                                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                                      }`}
-                                    >
-                                      {p.status.replace('_', ' ')}
-                                    </span>
-                                  </div>
-
-                                  {p.threatTypes && p.threatTypes.length > 0 && (
-                                    <div className="mb-2">
-                                      <span className="text-[10px] uppercase font-mono text-rose-400 block mb-0.5">Threat:</span>
-                                      <span className="font-mono text-rose-300 bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-800/40 text-[11px] block truncate">
-                                        {p.threatTypes.join(', ')}
-                                      </span>
-                                    </div>
-                                  )}
-
-                                  <ul className="space-y-1 text-slate-400 text-[11px] leading-relaxed mb-2">
-                                    {p.evidence.map((ev, i) => (
-                                      <li key={i} className="flex items-start gap-1">
-                                        <span className="text-slate-600 mt-0.5">•</span>
-                                        <span>{ev}</span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </div>
-
-                                <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px] text-slate-500 font-mono mt-1">
-                                  <span>{p.responseTimeMs !== undefined ? `${p.responseTimeMs}ms` : 'cached'}</span>
-                                  {p.rawReference && (
-                                    <a
-                                      href={p.rawReference}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="text-sky-400 hover:text-sky-300 hover:underline flex items-center gap-1"
-                                    >
-                                      Reference
-                                      <ExternalLink className="w-2.5 h-2.5" />
-                                    </a>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Domain & Infrastructure Correlation */}
-                      {report.infrastructureCorrelation && (
-                        <div className="p-3.5 bg-slate-900/60 border border-slate-800 rounded-lg text-xs space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-                              <Network className="w-3.5 h-3.5 text-indigo-400" />
-                              Domain & Infrastructure Intelligence Correlation
-                            </span>
-                            {report.infrastructureCorrelation.isUltraRecent ? (
-                              <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 font-bold">
-                                Ultra-Recent Domain (≤7 Days)
-                              </span>
-                            ) : report.infrastructureCorrelation.isNewlyRegistered ? (
-                              <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
-                                Newly Registered (≤30 Days)
-                              </span>
-                            ) : null}
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 py-1 text-[11px] font-mono text-slate-400">
-                            <div className="bg-slate-950/60 p-2 rounded border border-slate-800/80">
-                              <span className="text-slate-500 block text-[10px]">Domain Age:</span>
-                              <span className="text-slate-200">
-                                {report.infrastructureCorrelation.domainAgeDays !== undefined
-                                  ? `${report.infrastructureCorrelation.domainAgeDays} days`
-                                  : 'Withheld / Undisclosed'}
-                              </span>
-                            </div>
-                            <div className="bg-slate-950/60 p-2 rounded border border-slate-800/80">
-                              <span className="text-slate-500 block text-[10px]">DNS Status:</span>
-                              <span className="text-slate-200 uppercase">
-                                {report.infrastructureCorrelation.dnsStatus}
-                              </span>
-                            </div>
-                            <div className="bg-slate-950/60 p-2 rounded border border-slate-800/80">
-                              <span className="text-slate-500 block text-[10px]">Mail Exchange (MX):</span>
-                              <span className="text-slate-200">
-                                {report.infrastructureCorrelation.hasMailExchange ? 'Configured' : 'No MX Records'}
-                              </span>
-                            </div>
-                          </div>
-
-                          {report.infrastructureCorrelation.observations.length > 0 && (
-                            <ul className="space-y-1 text-[11px] text-slate-400 pt-1">
-                              {report.infrastructureCorrelation.observations.map((obs, idx) => (
-                                <li key={idx} className="flex items-start gap-1.5">
-                                  <CornerDownRight className="w-3 h-3 text-indigo-400 shrink-0 mt-0.5" />
-                                  <span>{obs}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
+                      {warn.evidence && warn.evidence.length > 0 && (
+                        <div className="font-mono text-mono-sm text-light-primary dark:text-dark-primary break-all">
+                          {warn.evidence.join(' · ')}
                         </div>
                       )}
 
-                      {/* Explicit Non-Guarantee Disclaimer */}
-                      <div className="p-3 bg-slate-900/40 border border-slate-800/80 rounded-lg text-slate-400 text-[11px] flex items-start gap-2 leading-relaxed">
-                        <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                        <p>{report.disclaimer}</p>
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <strong className="text-light-on-surface dark:text-dark-on-surface">Action: </strong>
+                        {warn.recommendedAction}
+                      </p>
+
+                      {(warn.explanation || warn.potentialScamScenario) && (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => toggleWarningExpanded(warn.id, defaultOpen)}
+                            aria-expanded={isOpen}
+                            className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                          >
+                            {isOpen ? 'Hide technical context' : 'Show technical context'}
+                          </button>
+                          {isOpen && (
+                            <div className="mt-gutter-xs space-y-1.5 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-xs">
+                              {warn.explanation && <p>{warn.explanation}</p>}
+                              {warn.potentialScamScenario && (
+                                <p>
+                                  <strong className="text-light-secondary dark:text-warning">Scenario: </strong>
+                                  {warn.potentialScamScenario}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 2. URL Structure Breakdown */}
+        <UrlStructurePanel
+          scannedResult={scannedResult}
+          impersonation={impersonation}
+          copied={copiedRaw}
+          onCopyUrl={handleCopyRaw}
+        />
+
+        {/* 3. Redirect Chain Inspector */}
+        {redirectState.status !== 'idle' && (
+          <article
+            aria-labelledby="redirect-inspection-heading"
+            className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter"
+          >
+            <header className="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+              <div className="min-w-0">
+                <h3
+                  id="redirect-inspection-heading"
+                  className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface"
+                >
+                  Redirect Chain Inspector
+                </h3>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Server-side HEAD/GET trace without executing page scripts
+                </p>
+              </div>
+              <span
+                role="status"
+                className="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm tabular-nums shrink-0"
+              >
+                {redirectState.status === 'checking'
+                  ? 'Tracing...'
+                  : redirectState.status === 'completed' && redirectState.data
+                  ? `${redirectState.data.hops.length} hop(s)${redirectDurationMs > 0 ? ` · ${redirectDurationMs}ms` : ''}`
+                  : 'Unavailable'}
+              </span>
+            </header>
+
+            {redirectState.status === 'checking' && (
+              <div className="py-gutter-md flex items-center gap-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span className="material-symbols-outlined text-[18px] animate-spin text-light-primary dark:text-dark-primary" aria-hidden="true">
+                  sync
+                </span>
+                <span>Analyzing HTTP redirect headers safely (max 5 hops, SSRF guards active)...</span>
+              </div>
+            )}
+
+            {redirectState.status === 'unavailable' && (
+              <div className="p-gutter-md rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {redirectState.errorMessage || 'Redirect inspection service is temporarily offline.'}
+              </div>
+            )}
+
+            {redirectState.status === 'completed' && redirectState.data && (
+              <div className="flex flex-col gap-gutter-sm">
+                {redirectState.data.hops.map((hop, idx) => {
+                  const isLast = idx === redirectState.data!.hops.length - 1;
+                  const isRedirectStatus = [301, 302, 303, 307, 308].includes(hop.statusCode);
+                  const isBlocked = hop.statusCode === 0;
+                  const hopDefanged = defangUrl(hop.url);
+
+                  const statusChipClass = isBlocked
+                    ? 'bg-danger-container text-on-danger-container border-danger'
+                    : isRedirectStatus
+                    ? 'bg-warning-container text-on-warning-container border-warning'
+                    : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border-light-outline-variant dark:border-dark-outline-variant';
+
+                  const hopRoleLabel = isBlocked
+                    ? `Hop ${hop.hopIndex} · Blocked Destination`
+                    : isRedirectStatus
+                    ? `Hop ${hop.hopIndex} · Redirect Relay`
+                    : isLast
+                    ? `Hop ${hop.hopIndex} · Final Destination`
+                    : `Hop ${hop.hopIndex} · Intermediate`;
+
+                  return (
+                    <div
+                      key={hop.hopIndex}
+                      className={`bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border rounded-sm p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm transition-colors duration-state-change ${
+                        isBlocked
+                          ? 'border-light-error dark:border-danger'
+                          : 'border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary'
+                      }`}
+                    >
+                      <div className="flex items-center gap-gutter-md min-w-0">
+                        <span
+                          className={`font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-sm border shrink-0 tabular-nums ${statusChipClass}`}
+                        >
+                          {isBlocked ? 'BLK' : hop.statusCode}
+                        </span>
+                        <div className="min-w-0">
+                          <span
+                            className={`font-label text-label-sm block ${
+                              isBlocked
+                                ? 'text-light-error dark:text-danger'
+                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                            }`}
+                          >
+                            {hopRoleLabel} {hop.isHttps ? '· HTTPS' : '· HTTP'}
+                          </span>
+                          <span
+                            className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate block"
+                            title={hopDefanged}
+                          >
+                            {hopDefanged}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-gutter-sm shrink-0">
+                        {hop.durationMs > 0 && (
+                          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            {hop.durationMs}ms
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleCopyHopUrl(hop.url, hop.hopIndex)}
+                          aria-label={`Copy defanged URL for Hop ${hop.hopIndex}`}
+                          className="p-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                            {copiedHopIndex === hop.hopIndex ? 'check' : 'content_copy'}
+                          </span>
+                        </button>
                       </div>
                     </div>
                   );
-                })()}
-              </div>
-            )}
+                })}
 
-            {/* FEATURE: Brand & Domain Impersonation Analysis */}
-            {impersonation && (
-              <div
-                className="bg-slate-950/90 border border-slate-800 rounded-xl p-5 shadow-lg space-y-4 transition-all"
-                aria-labelledby="brand-impersonation-heading"
-              >
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-800/80">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-                      <Fingerprint className="w-5 h-5" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h3
-                        id="brand-impersonation-heading"
-                        className="text-base font-bold text-white tracking-tight flex items-center gap-2"
-                      >
-                        Brand & Domain Impersonation Analysis
-                      </h3>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        Lookalike detection, deceptive character mapping, and brand spoofing analysis
+                {redirectState.data.findings.length > 0 && (
+                  <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm space-y-1">
+                    {redirectState.data.findings.map((f) => (
+                      <p key={f.id} className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <strong className="text-light-on-surface dark:text-dark-on-surface">{f.title}: </strong>
+                        {f.description}
                       </p>
-                    </div>
-                  </div>
-
-                  {/* Impersonation Status Badge */}
-                  <div className="self-start sm:self-auto">
-                    {(() => {
-                      const badgeInfo = getImpersonationStatusBadge(impersonation.status);
-                      const BadgeIcon = badgeInfo.icon;
-                      return (
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border ${badgeInfo.badge}`}
-                        >
-                          <BadgeIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                          {impersonation.status}
-                        </span>
-                      );
-                    })()}
-                  </div>
-                </div>
-
-                {/* Domain & Brand Comparison Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {/* 1. Observed Domain */}
-                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                        Observed Domain
-                      </span>
-                      <div className="text-sm font-bold font-mono text-white break-all">
-                        {impersonation.homoglyphDetails?.hasPunycode || impersonation.homoglyphDetails?.hasMixedScript
-                          ? impersonation.homoglyphDetails.decodedUnicode
-                          : impersonation.observedDomain}
-                      </div>
-                    </div>
-                    <div className="text-xs text-slate-400 mt-2 font-mono">
-                      eTLD+1: {impersonation.registrableDomain || 'N/A'}
-                      {impersonation.subdomainPart && (
-                        <span className="block text-[11px] text-slate-500 truncate">
-                          Subdomain: {impersonation.subdomainPart}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* 2. Suspected Target Brand */}
-                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                        Suspected Target Brand
-                      </span>
-                      <div className="text-sm font-bold text-white">
-                        {impersonation.suspectedBrand || 'None detected'}
-                      </div>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-2">
-                      {impersonation.isLegitimateOfficial
-                        ? 'Official authentic brand property'
-                        : impersonation.suspectedBrand
-                        ? 'High-profile brand target match'
-                        : 'No monitored brand keywords matched'}
-                    </p>
-                  </div>
-
-                  {/* 3. Official Web Address */}
-                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                        Official Domain
-                      </span>
-                      <div className="text-sm font-bold font-mono text-slate-200">
-                        {impersonation.officialDomain || 'N/A'}
-                      </div>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-2">
-                      {impersonation.isLegitimateOfficial
-                        ? 'Inspected link matches official domain'
-                        : impersonation.officialDomain
-                        ? 'Legitimate institutional web address'
-                        : 'Not applicable'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Homoglyph / Deceptive Character Details (if applicable) */}
-                {impersonation.homoglyphDetails &&
-                  (impersonation.homoglyphDetails.deceptiveChars.length > 0 ||
-                    impersonation.homoglyphDetails.hasPunycode) && (
-                    <div className="p-3.5 rounded-xl bg-rose-950/20 border border-rose-500/30 text-xs space-y-2">
-                      <div className="flex items-center gap-2 text-rose-300 font-semibold">
-                        <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                        <span>Deceptive Unicode Characters / Homoglyph Breakdown</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 font-mono text-[11px]">
-                        <div className="bg-slate-950/80 p-2 rounded border border-slate-800">
-                          <span className="text-slate-400 block text-[10px] uppercase">Decoded Unicode:</span>
-                          <span className="text-rose-300 font-bold">{impersonation.homoglyphDetails.decodedUnicode}</span>
-                        </div>
-                        <div className="bg-slate-950/80 p-2 rounded border border-slate-800">
-                          <span className="text-slate-400 block text-[10px] uppercase">Normalized Representation:</span>
-                          <span className="text-emerald-300 font-bold">{impersonation.homoglyphDetails.normalizedRepresentation}</span>
-                        </div>
-                      </div>
-                      {impersonation.homoglyphDetails.deceptiveChars.length > 0 && (
-                        <div className="space-y-1 pt-1">
-                          <span className="text-[11px] font-semibold text-slate-300 block">
-                            Substituted Characters ({impersonation.homoglyphDetails.deceptiveChars.length}):
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {impersonation.homoglyphDetails.deceptiveChars.map((dc, i) => (
-                              <span
-                                key={i}
-                                className="px-2 py-0.5 rounded bg-slate-900 border border-rose-500/40 text-rose-300 font-mono text-xs"
-                              >
-                                &lsquo;{dc.char}&rsquo; ({dc.codePoint}, {dc.script}) &rarr; Latin &lsquo;{dc.replacesLatin}&rsquo;
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                {/* Reasons and Detected Patterns */}
-                {impersonation.reasons.length > 0 && (
-                  <div className="space-y-1.5 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
-                      Detected Impersonation & Lookalike Indicators ({impersonation.reasons.length})
-                    </span>
-                    <div className="space-y-1.5">
-                      {impersonation.reasons.map((r, i) => (
-                        <div key={i} className="flex items-start gap-2 text-xs text-slate-300">
-                          <span className="text-blue-400 font-bold shrink-0">&bull;</span>
-                          <span>{r}</span>
-                        </div>
-                      ))}
-                    </div>
+                    ))}
                   </div>
                 )}
+              </div>
+            )}
+          </article>
+        )}
+      </div>
 
-                {/* Recommended Action Callout */}
-                <div
-                  className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
-                    impersonation.status === 'Possible Brand Impersonation' ||
-                    impersonation.status === 'Unicode Homograph Detected'
-                      ? 'bg-rose-950/20 border-rose-500/30 text-rose-200'
-                      : impersonation.status === 'Potential Lookalike'
-                      ? 'bg-amber-950/20 border-amber-500/30 text-amber-200'
-                      : 'bg-emerald-950/15 border-emerald-500/25 text-emerald-200'
-                  }`}
-                >
-                  {impersonation.status === 'Possible Brand Impersonation' ||
-                  impersonation.status === 'Unicode Homograph Detected' ? (
-                    <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  ) : impersonation.status === 'Potential Lookalike' ? (
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  )}
-                  <div>
-                    <span className="font-bold text-white block mb-0.5">Recommended Action:</span>
-                    <span className="leading-relaxed">{impersonation.recommendedAction}</span>
+      {/* Right Secondary Telemetry Column (4 cols / ~34%) */}
+      <aside className="lg:col-span-4 flex flex-col gap-gutter-lg min-w-0">
+        {/* 1. Multi-Source Threat Intelligence */}
+        <article
+          aria-labelledby="threat-intel-heading"
+          className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter"
+        >
+          <header className="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div>
+              <h3
+                id="threat-intel-heading"
+                className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface"
+              >
+                Threat Intelligence
+              </h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Multi-provider correlation
+              </p>
+            </div>
+            <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+              hub
+            </span>
+          </header>
+
+          {threatIntelState.status === 'checking' && (
+            <div className="flex items-center gap-gutter-sm py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span className="material-symbols-outlined text-[16px] animate-spin text-light-primary dark:text-dark-primary" aria-hidden="true">
+                sync
+              </span>
+              <span>Querying threat feeds...</span>
+            </div>
+          )}
+
+          {threatIntelState.status === 'error' && (
+            <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-secondary dark:border-warning rounded-sm p-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {threatIntelState.errorMessage || 'Threat intelligence correlation temporarily unavailable.'}
+            </div>
+          )}
+
+          {threatIntelState.status === 'completed' && threatIntelState.data ? (
+            <div className="flex flex-col gap-gutter-sm">
+              {threatIntelState.data.providers.map((p) => {
+                const badge = formatProviderBadge(p.status, p.threatTypes);
+                return (
+                  <div
+                    key={p.providerId}
+                    className="flex items-center justify-between gap-gutter-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm"
+                  >
+                    <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                      {p.providerName}
+                    </span>
+                    <span
+                      className={`font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm border shrink-0 ${badge.cls}`}
+                    >
+                      {badge.text}
+                    </span>
                   </div>
-                </div>
+                );
+              })}
 
-                {/* Non-Guarantee Disclaimer */}
-                <div className="pt-2 border-t border-slate-800/80 flex items-start gap-2 text-[11px] text-slate-400">
-                  <Info className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                  <p>
-                    <strong className="text-slate-300">Detection Notice:</strong> Impersonation and lookalike domain detection compares hostnames against a curated catalog of high-target brands and common deceptive patterns. The absence of a detected brand match does not guarantee that a domain or website is legitimate or safe.
+              <button
+                type="button"
+                onClick={() => setShowIntelDetails((prev) => !prev)}
+                aria-expanded={showIntelDetails}
+                className="w-full flex items-center justify-between px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors cursor-pointer"
+              >
+                <span className="tabular-nums">
+                  {threatIntelState.data.assessment} ({threatIntelState.data.confidenceScore}/100)
+                </span>
+                <span
+                  className={`material-symbols-outlined text-[16px] transition-transform duration-state-change ${
+                    showIntelDetails ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  expand_more
+                </span>
+              </button>
+
+              {showIntelDetails && (
+                <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm space-y-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <p className="text-light-on-surface dark:text-dark-on-surface">
+                    {threatIntelState.data.summary}
+                  </p>
+                  {threatIntelState.data.providers.map((p) => (
+                    <div key={p.providerId} className="border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 pt-1.5">
+                      <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                        {p.providerName}
+                      </span>
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant ml-2 tabular-nums">
+                        {p.responseTimeMs !== undefined ? `${p.responseTimeMs}ms` : ''}
+                      </span>
+                      {p.evidence.length > 0 && (
+                        <p className="mt-0.5">{p.evidence[0]}</p>
+                      )}
+                    </div>
+                  ))}
+                  <p className="pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+                    {threatIntelState.data.disclaimer}
                   </p>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+          ) : threatState.status !== 'idle' && threatIntelState.status !== 'checking' ? (
+            <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                Google Safe Browsing
+              </span>
+              <span className="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {threatState.status.replace('_', ' ').toUpperCase()}
+              </span>
+            </div>
+          ) : null}
+        </article>
 
-            {/* 3. Domain & DNS Reconnaissance Panel */}
-            {reconState && reconState.status !== 'idle' && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 sm:p-5 shadow-md space-y-4">
-                {/* Header */}
-                <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
-                  <div className="flex items-center gap-2">
-                    <Network className="w-4 h-4 text-blue-400" aria-hidden="true" />
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                      Domain & DNS Reconnaissance · Host Infrastructure Analysis
-                    </span>
-                  </div>
-
-                  {reconState.status === 'checking' && (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-blue-400 font-mono">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Resolving...
-                    </span>
-                  )}
-                  {reconState.status === 'completed' && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                      Recon Complete
-                    </span>
-                  )}
-                  {reconState.status === 'error' && (
-                    <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                      Recon Unavailable
-                    </span>
-                  )}
-                </div>
-
-                {/* Body: Checking */}
-                {reconState.status === 'checking' && (
-                  <div className="flex items-center gap-3 py-2 text-xs text-slate-400">
-                    <p>
-                      Querying authoritative DNS records (A, AAAA, MX) and RDAP domain registration database...
-                    </p>
-                  </div>
-                )}
-
-                {/* Body: Error / Unavailable */}
-                {reconState.status === 'error' && (
-                  <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold">Reconnaissance Service Unavailable</p>
-                      <p className="text-amber-300/80 mt-0.5">
-                        {reconState.errorMessage ||
-                          'Unable to query DNS or domain registration records at this time. Local heuristic analysis remains active above.'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Body: Completed Data */}
-                {reconState.status === 'completed' && reconState.data && (
-                  <div className="space-y-4">
-                    {/* 3 Infrastructure Summary Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {/* 1. Domain Registration Age (RDAP) */}
-                      <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                        <div>
-                          <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
-                            <span className="flex items-center gap-1.5">
-                              <Calendar className="w-3.5 h-3.5 text-blue-400" />
-                              Domain Age (RDAP)
-                            </span>
-                            {reconState.data.rdap.status === 'available' &&
-                            typeof reconState.data.rdap.domainAgeDays === 'number' ? (
-                              reconState.data.rdap.domainAgeDays <= 30 ? (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                                  Newly Registered
-                                </span>
-                              ) : (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                  Established
-                                </span>
-                              )
-                            ) : null}
-                          </div>
-
-                          <div className="text-base font-bold font-mono text-white mt-1">
-                            {reconState.data.rdap.status === 'available' &&
-                            typeof reconState.data.rdap.domainAgeDays === 'number'
-                              ? `${reconState.data.rdap.domainAgeDays.toLocaleString()} days`
-                              : reconState.data.rdap.status === 'redacted'
-                              ? 'Date Redacted'
-                              : reconState.data.rdap.status === 'unavailable'
-                              ? 'Unavailable'
-                              : reconState.data.rdap.status === 'unsupported'
-                              ? 'TLD Unsupported'
-                              : reconState.data.rdap.status === 'timeout'
-                              ? 'Lookup Timed Out'
-                              : reconState.data.rdap.status === 'error'
-                              ? 'Lookup Failed'
-                              : reconState.data.isIpAddress
-                              ? 'Direct IP'
-                              : 'Unavailable'}
-                          </div>
-                        </div>
-
-                        <p className="text-xs text-slate-400 mt-2">
-                          {reconState.data.rdap.registrationDate
-                            ? `Registered on ${new Date(reconState.data.rdap.registrationDate).toLocaleDateString()}`
-                            : reconState.data.rdap.status === 'redacted'
-                            ? 'Registration date explicitly redacted by registry.'
-                            : reconState.data.rdap.status === 'unavailable'
-                            ? 'Registration date could not be determined from the available response.'
-                            : reconState.data.rdap.status === 'unsupported'
-                            ? 'Domain or registry does not provide the requested RDAP data.'
-                            : reconState.data.rdap.status === 'timeout'
-                            ? 'RDAP request timed out after 4 seconds.'
-                            : reconState.data.rdap.status === 'error'
-                            ? 'RDAP request failed.'
-                            : reconState.data.rdap.registrar
-                            ? `Registrar: ${reconState.data.rdap.registrar}`
-                            : 'Registration data unavailable.'}
-                        </p>
-                      </div>
-
-                      {/* 2. DNS IP Resolution (A & AAAA) */}
-                      <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                        <div>
-                          <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
-                            <span className="flex items-center gap-1.5">
-                              <Server className="w-3.5 h-3.5 text-blue-400" />
-                              DNS Endpoints
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                reconState.data.dns.status === 'resolved'
-                                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                                  : reconState.data.dns.status === 'nxdomain'
-                                  ? 'bg-slate-800 text-slate-400 border border-slate-700'
-                                  : 'bg-slate-800 text-slate-400'
-                              }`}
-                            >
-                              {reconState.data.dns.status === 'resolved'
-                                ? 'Resolved'
-                                : reconState.data.dns.status === 'nxdomain'
-                                ? 'NXDOMAIN'
-                                : reconState.data.isIpAddress
-                                ? 'Direct IP'
-                                : reconState.data.dns.status}
-                            </span>
-                          </div>
-
-                          <div className="text-base font-bold font-mono text-white mt-1">
-                            {reconState.data.dns.status === 'resolved'
-                              ? `${reconState.data.dns.aCount} IPv4 · ${reconState.data.dns.aaaaCount} IPv6`
-                              : reconState.data.dns.status === 'nxdomain'
-                              ? 'No DNS Records'
-                              : reconState.data.isIpAddress
-                              ? 'IP Host'
-                              : reconState.data.dns.status}
-                          </div>
-                        </div>
-
-                        <p className="text-xs text-slate-400 font-mono truncate mt-2">
-                          {reconState.data.dns.aRecords.length > 0
-                            ? `IP: ${reconState.data.dns.aRecords.slice(0, 2).join(', ')}`
-                            : reconState.data.dns.message || 'No active IP endpoints resolved.'}
-                        </p>
-                      </div>
-
-                      {/* 3. Mail Exchange (MX) */}
-                      <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
-                        <div>
-                          <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
-                            <span className="flex items-center gap-1.5">
-                              <Mail className="w-3.5 h-3.5 text-blue-400" />
-                              Mail Exchange (MX)
-                            </span>
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                                reconState.data.dns.hasMailExchange
-                                  ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                                  : 'bg-slate-800 text-slate-400 border border-slate-700'
-                              }`}
-                            >
-                              {reconState.data.dns.hasMailExchange ? 'Configured' : 'No MX'}
-                            </span>
-                          </div>
-
-                          <div className="text-base font-bold font-mono text-white mt-1">
-                            {reconState.data.dns.mxCount > 0
-                              ? `${reconState.data.dns.mxCount} Mail Server(s)`
-                              : 'No MX Records'}
-                          </div>
-                        </div>
-
-                        <p className="text-xs text-slate-400 font-mono truncate mt-2">
-                          {reconState.data.dns.mxRecords.length > 0
-                            ? reconState.data.dns.mxRecords[0]?.exchange
-                            : 'No email servers configured (common for web-only services).'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Reconnaissance Findings List */}
-                    {reconState.data.findings.length > 0 && (
-                      <div className="space-y-2 pt-1">
-                        <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                          Reconnaissance Observations ({reconState.data.findings.length})
-                        </div>
-                        <div className="space-y-2">
-                          {reconState.data.findings.map((finding) => (
-                            <div
-                              key={finding.id}
-                              className={`p-3 rounded-lg border text-xs leading-relaxed flex items-start gap-2.5 ${
-                                finding.severity === 'warning'
-                                  ? 'bg-rose-950/20 border-rose-500/30 text-rose-200'
-                                  : finding.severity === 'info'
-                                  ? 'bg-blue-950/20 border-blue-500/30 text-blue-200'
-                                  : 'bg-slate-900/60 border-slate-800 text-slate-300'
-                              }`}
-                            >
-                              {finding.severity === 'warning' ? (
-                                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                              ) : finding.severity === 'info' ? (
-                                <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                              ) : (
-                                <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                              )}
-                              <div>
-                                <span className="font-bold text-white block mb-0.5">
-                                  {finding.title}
-                                </span>
-                                {finding.explanation}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Disclaimer */}
-                    <div className="pt-2 border-t border-slate-800/80 flex items-start gap-2 text-[11px] text-slate-400">
-                      <Info className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                      <p>
-                        <strong className="text-slate-300">Reconnaissance Notice:</strong> DNS records and domain age provide infrastructure context, not definitive proof of malicious activity or absolute safety. Missing MX records or unlisted registration dates do not alter the baseline heuristic risk score.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* FEATURE: HTTP Redirect Chain Inspection */}
-            {redirectState.status !== 'idle' && (
-              <div
-                className="bg-slate-950/90 border border-slate-800 rounded-xl p-4 sm:p-5 transition-all"
-                aria-labelledby="redirect-inspection-heading"
+        {/* 2. DNS & RDAP Reconnaissance */}
+        <article
+          aria-labelledby="recon-heading"
+          className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter"
+        >
+          <header className="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div>
+              <h3
+                id="recon-heading"
+                className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface"
               >
-                {/* Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 border-b border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <GitCommit className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-                    <h3
-                      id="redirect-inspection-heading"
-                      className="text-sm font-semibold text-white tracking-wide"
-                    >
-                      HTTP Redirect Chain Inspection
-                    </h3>
-                  </div>
+                DNS &amp; RDAP Recon
+              </h3>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Domain registration &amp; records
+              </p>
+            </div>
+            <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+              dns
+            </span>
+          </header>
 
-                  {/* Status Badge */}
-                  {redirectState.status === 'checking' && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                      Tracing hops...
-                    </span>
-                  )}
-                  {redirectState.status === 'unavailable' && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">
-                      Unavailable
-                    </span>
-                  )}
-                  {redirectState.status === 'completed' && redirectState.data && (
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        redirectState.data.status === 'BLOCKED_SPECIAL_USE_IP'
-                          ? 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
-                          : redirectState.data.status === 'REDIRECT_LOOP' || redirectState.data.status === 'MAX_HOPS_EXCEEDED'
-                          ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
-                          : redirectState.data.totalRedirects === 0
-                          ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30'
-                          : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                      }`}
-                    >
-                      {redirectState.data.status === 'BLOCKED_SPECIAL_USE_IP'
-                        ? 'Blocked Destination'
-                        : redirectState.data.status === 'REDIRECT_LOOP'
-                        ? 'Redirect Loop'
-                        : redirectState.data.status === 'MAX_HOPS_EXCEEDED'
-                        ? 'Max Hops Exceeded'
-                        : redirectState.data.totalRedirects === 0
-                        ? 'Direct (0 Redirects)'
-                        : `${redirectState.data.totalRedirects} Redirect(s)`}
-                    </span>
-                  )}
+          {reconState.status === 'checking' && (
+            <div className="flex items-center gap-gutter-sm py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span className="material-symbols-outlined text-[16px] animate-spin text-light-primary dark:text-dark-primary" aria-hidden="true">
+                sync
+              </span>
+              <span>Resolving DNS &amp; RDAP...</span>
+            </div>
+          )}
+
+          {reconState.status === 'error' && (
+            <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {reconState.errorMessage || 'DNS and RDAP reconnaissance unavailable.'}
+            </div>
+          )}
+
+          {reconState.status === 'completed' && reconState.data && (
+            <>
+              <div className="grid grid-cols-2 gap-gutter-sm">
+                <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                    Registered
+                  </span>
+                  <span
+                    className={`font-mono text-mono-sm tabular-nums block truncate ${
+                      isYoungDomain
+                        ? 'text-light-secondary dark:text-warning'
+                        : 'text-light-on-surface dark:text-dark-on-surface'
+                    }`}
+                  >
+                    {reconState.data.rdap.registrationDate
+                      ? new Date(reconState.data.rdap.registrationDate).toISOString().slice(0, 10)
+                      : reconState.data.isIpAddress
+                      ? 'Direct IP'
+                      : 'Undisclosed'}
+                  </span>
                 </div>
 
-                {/* Body Content */}
-                {redirectState.status === 'checking' && (
-                  <div className="py-6 flex items-center justify-center gap-3 text-slate-400 text-xs">
-                    <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
-                    <span>Analyzing HTTP redirect headers safely (max 5 hops, SSRF guards active)...</span>
-                  </div>
-                )}
+                <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                    Registrar
+                  </span>
+                  <span
+                    className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate block"
+                    title={reconState.data.rdap.registrar || 'Unavailable'}
+                  >
+                    {reconState.data.rdap.registrar || 'Unavailable'}
+                  </span>
+                </div>
 
-                {redirectState.status === 'unavailable' && (
-                  <div className="py-4 text-xs text-slate-400 flex items-start gap-2">
-                    <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                    <span>
-                      {redirectState.errorMessage || 'Redirect inspection service is temporarily offline. Local heuristic analysis remains active.'}
-                    </span>
-                  </div>
-                )}
+                <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                    IPv4 (A)
+                  </span>
+                  <span
+                    className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate block"
+                    title={reconState.data.dns.aRecords[0] || reconState.data.dns.status}
+                  >
+                    {reconState.data.dns.aRecords[0] ||
+                      (reconState.data.isIpAddress ? scannedResult.hostname : 'None resolved')}
+                  </span>
+                </div>
 
-                {redirectState.status === 'completed' && redirectState.data && (
-                  <div className="mt-4 space-y-4">
-                    {/* Status Message */}
-                    <div className="text-xs text-slate-300 bg-slate-900/60 p-3 rounded-lg border border-slate-800">
-                      <span className="font-semibold text-white">Inspection Result: </span>
-                      {redirectState.data.statusMessage}
-                    </div>
-
-                    {/* Timeline Hop Cards */}
-                    <div className="relative pl-4 border-l-2 border-slate-800 space-y-4">
-                      {redirectState.data.hops.map((hop, idx) => {
-                        const isLast = idx === redirectState.data!.hops.length - 1;
-                        const isRedirectStatus = [301, 302, 303, 307, 308].includes(hop.statusCode);
-                        const isBlocked = hop.statusCode === 0;
-
-                        return (
-                          <div key={hop.hopIndex} className="relative group">
-                            {/* Dot on line */}
-                            <div
-                              className={`absolute -left-[23px] top-3.5 w-3 h-3 rounded-full border-2 bg-slate-950 ${
-                                isBlocked
-                                  ? 'border-rose-500'
-                                  : isRedirectStatus
-                                  ? 'border-amber-400'
-                                  : 'border-emerald-400'
-                              }`}
-                            />
-
-                            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 space-y-2">
-                              {/* Hop Header Meta */}
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-bold text-white">Hop {hop.hopIndex}</span>
-                                  {/* Status code badge */}
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${
-                                      isBlocked
-                                        ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                                        : isRedirectStatus
-                                        ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                                        : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                                    }`}
-                                  >
-                                    {isBlocked ? 'Blocked' : `${hop.statusCode} ${hop.statusText}`}
-                                  </span>
-
-                                  {/* Protocol badge */}
-                                  <span
-                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium ${
-                                      hop.isHttps
-                                        ? 'bg-emerald-500/10 text-emerald-400'
-                                        : 'bg-amber-500/10 text-amber-400'
-                                    }`}
-                                  >
-                                    {hop.isHttps ? (
-                                      <>
-                                        <Lock className="w-2.5 h-2.5" />
-                                        HTTPS
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Unlock className="w-2.5 h-2.5" />
-                                        HTTP
-                                      </>
-                                    )}
-                                  </span>
-                                </div>
-
-                                <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                                  {hop.resolvedIp && (
-                                    <span className="font-mono text-slate-400">IP: {hop.resolvedIp}</span>
-                                  )}
-                                  {hop.durationMs > 0 && <span>{hop.durationMs}ms</span>}
-                                </div>
-                              </div>
-
-                              {/* Hop URL Display with safe copy (selectable text, never clickable link) */}
-                              <div className="flex items-center justify-between gap-2 bg-slate-950/80 p-2.5 rounded-lg border border-slate-800/80">
-                                <span className="font-mono text-xs text-blue-300 break-all select-all">
-                                  {hop.url}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyHopUrl(hop.url, hop.hopIndex)}
-                                  className="text-slate-400 hover:text-cyan-400 shrink-0 p-1 rounded transition-colors cursor-pointer"
-                                  title="Copy URL"
-                                  aria-label={`Copy URL for Hop ${hop.hopIndex}`}
-                                >
-                                  {copiedHopIndex === hop.hopIndex ? (
-                                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                  ) : (
-                                    <Copy className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              </div>
-
-                              {/* Redirect Location pointer */}
-                              {hop.locationHeader && !isLast && (
-                                <div className="flex items-center gap-1.5 text-[11px] text-amber-400/90 pl-1">
-                                  <CornerDownRight className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="truncate">Redirects to: <span className="font-mono">{hop.locationHeader}</span></span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Findings */}
-                    {redirectState.data.findings.length > 0 && (
-                      <div className="space-y-2 pt-1">
-                        <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                          Chain Security Findings ({redirectState.data.findings.length})
-                        </div>
-                        <div className="space-y-2">
-                          {redirectState.data.findings.map((f) => (
-                            <div
-                              key={f.id}
-                              className={`p-3 rounded-lg border text-xs leading-relaxed flex items-start gap-2.5 ${
-                                f.severity === 'critical'
-                                  ? 'bg-rose-950/20 border-rose-500/30 text-rose-200'
-                                  : f.severity === 'warning'
-                                  ? 'bg-amber-950/20 border-amber-500/30 text-amber-200'
-                                  : 'bg-blue-950/20 border-blue-500/30 text-blue-200'
-                              }`}
-                            >
-                              {f.severity === 'critical' ? (
-                                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                              ) : f.severity === 'warning' ? (
-                                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                              ) : (
-                                <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                              )}
-                              <div>
-                                <span className="font-bold text-white block mb-0.5">{f.title}</span>
-                                {f.description}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Disclaimer */}
-                    <div className="pt-2 border-t border-slate-800/80 flex items-start gap-2 text-[11px] text-slate-400">
-                      <Info className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-                      <p>
-                        <strong className="text-slate-300">Headers-only inspection:</strong> Page scripts and response content were not retrieved or executed. Redirect analysis cannot guarantee that a destination is safe.
-                      </p>
-                    </div>
-                  </div>
-                )}
+                <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                    MX / Mail
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate block">
+                    {reconState.data.dns.hasMailExchange
+                      ? `${reconState.data.dns.mxCount} MX configured`
+                      : 'None configured'}
+                  </span>
+                </div>
               </div>
-            )}
 
-            <UrlStructurePanel scannedResult={scannedResult} copied={copied} onCopyUrl={handleCopyUrl} />
+              <button
+                type="button"
+                onClick={() => setShowRdapRaw((prev) => !prev)}
+                aria-expanded={showRdapRaw}
+                className="w-full flex items-center justify-between px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors transition-transform duration-state-change active:scale-[0.99] cursor-pointer"
+              >
+                <span>Raw Nameservers &amp; RDAP</span>
+                <span
+                  className={`material-symbols-outlined text-[16px] transition-transform duration-state-change ease-state-change ${
+                    showRdapRaw ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                >
+                  expand_more
+                </span>
+              </button>
 
-            {/* 7. Website Visual Preview (Isolated Cloud Render) */}
-            <ScreenshotPreviewCard targetUrl={scannedResult.normalizedUrl} />
-          </div>
-        ) : null}
-      </div>
-    </section>
+              {showRdapRaw && (
+                <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant space-y-1">
+                  <div>DNS Status: {reconState.data.dns.status}</div>
+                  <div>
+                    IPv4 Count: {reconState.data.dns.aCount} · IPv6 Count: {reconState.data.dns.aaaaCount}
+                  </div>
+                  {reconState.data.dns.mxRecords[0]?.exchange && (
+                    <div className="truncate">MX: {reconState.data.dns.mxRecords[0].exchange}</div>
+                  )}
+                  <div>RDAP Status: {reconState.data.rdap.status}</div>
+                  {reconState.data.findings.map((finding) => (
+                    <div key={finding.id} className="pt-1 border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                      {finding.title}: {finding.explanation}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </article>
+
+        {/* 3. Sandboxed Screenshot Preview */}
+        <ScreenshotPreviewCard targetUrl={scannedResult.normalizedUrl} />
+      </aside>
+    </div>
   );
 }

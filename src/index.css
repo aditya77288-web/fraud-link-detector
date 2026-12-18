@@ -1,12 +1,179 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Brand & Semantic Telemetry Colors */
+  --color-brand-teal: #0D9488;
+  --color-brand-amber: #F59E0B;
+  --color-success: #34D399;
+  --color-on-success: #00291B;
+  --color-success-container: #064E3B;
+  --color-on-success-container: #A7F3D0;
+  --color-warning: #FBBF24;
+  --color-on-warning: #3B2300;
+  --color-warning-container: #5C3800;
+  --color-on-warning-container: #FDE68A;
+  --color-danger: #F87171;
+  --color-on-danger: #450A0A;
+  --color-danger-container: #7F1D1D;
+  --color-on-danger-container: #FECACA;
+
+  /* Light Theme Surface & Foreground Palette */
+  --color-light-primary: #00685F;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #008378;
+  --color-light-on-primary-container: #F4FFFC;
+  --color-light-secondary: #855300;
+  --color-light-on-secondary: #FFFFFF;
+  --color-light-secondary-container: #FEA619;
+  --color-light-on-secondary-container: #3B2300;
+  --color-light-tertiary: #924628;
+  --color-light-on-tertiary: #FFFFFF;
+  --color-light-error: #BA1A1A;
+  --color-light-on-error: #FFFFFF;
+  --color-light-error-container: #FFDAD6;
+  --color-light-on-error-container: #93000A;
+  --color-light-surface: #F6FAFE;
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F0F4F8;
+  --color-light-surface-container: #EAEEF3;
+  --color-light-surface-container-high: #E4E9ED;
+  --color-light-on-surface: #171C1F;
+  --color-light-on-surface-variant: #3D4947;
+  --color-light-outline: #6D7A77;
+  --color-light-outline-variant: #BCC9C6;
+
+  /* Dark Theme Surface & Foreground Palette */
+  --color-dark-primary: #6BD8CB;
+  --color-dark-on-primary: #003732;
+  --color-dark-primary-container: #006A61;
+  --color-dark-on-primary-container: #F2FFFC;
+  --color-dark-secondary: #FFB95F;
+  --color-dark-on-secondary: #472A00;
+  --color-dark-secondary-container: #855300;
+  --color-dark-on-secondary-container: #FFEEDE;
+  --color-dark-tertiary: #FFB59A;
+  --color-dark-on-tertiary: #591C02;
+  --color-dark-error: #FFB4AB;
+  --color-dark-on-error: #690005;
+  --color-dark-error-container: #93000A;
+  --color-dark-on-error-container: #FFDAD6;
+  --color-dark-surface: #0F1417;
+  --color-dark-surface-container-lowest: #0A0F12;
+  --color-dark-surface-container-low: #171C1F;
+  --color-dark-surface-container: #1B2023;
+  --color-dark-surface-container-high: #262B2E;
+  --color-dark-surface-container-highest: #303539;
+  --color-dark-on-surface: #DFE3E7;
+  --color-dark-on-surface-variant: #BCC9C6;
+  --color-dark-outline: #879391;
+  --color-dark-outline-variant: #3D4947;
+
+  /* Sharp Technical Radius Scale */
+  --radius-sm: 2px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* Signal SOC Spacing Scale */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 24px;
+  --spacing-page-margin: 20px;
+
+  /* Typography Families */
+  --font-sans: "Recursive", system-ui, -apple-system, sans-serif;
+  --font-display: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-headline: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-title: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-body: "Recursive", system-ui, sans-serif;
+  --font-label: "Schibsted Grotesk", system-ui, sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, monospace;
+
+  /* Typography Scale */
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 42px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 34px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 30px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 24px;
+  --text-headline-md--letter-spacing: 0px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-sm: 14px;
+  --text-title-sm--line-height: 20px;
+  --text-title-sm--letter-spacing: 0.1px;
+  --text-title-sm--font-weight: 600;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 21px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0.1px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--letter-spacing: 0.2px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.4px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 20px;
+  --text-mono-md--letter-spacing: 0px;
+  --text-mono-md--font-weight: 500;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 18px;
+  --text-mono-sm--letter-spacing: 0px;
+  --text-mono-sm--font-weight: 400;
+
+  /* Transition Tokens */
+  --transition-duration-state-change: 100ms;
+  --transition-duration-surface-enter: 180ms;
+  --transition-duration-surface-exit: 120ms;
+  --transition-timing-function-state-change: ease-out;
+  --transition-timing-function-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --transition-timing-function-surface-exit: cubic-bezier(0.3, 0, 1, 1);
 }
 
-body {
-  font-family: var(--font-sans);
-  background-color: #0b1120;
-  color: #f1f5f9;
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

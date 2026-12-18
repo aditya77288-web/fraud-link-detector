@@ -1,0 +1,1164 @@
+<!-- Active Scan Workbench -->
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Active Scan Workbench — Fraud Link Detector</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-teal': '#0D9488',
+        'brand-amber': '#F59E0B',
+        'success': '#34D399',
+        'on-success': '#00291B',
+        'success-container': '#064E3B',
+        'on-success-container': '#A7F3D0',
+        'warning': '#FBBF24',
+        'on-warning': '#3B2300',
+        'warning-container': '#5C3800',
+        'on-warning-container': '#FDE68A',
+        'danger': '#F87171',
+        'on-danger': '#450A0A',
+        'danger-container': '#7F1D1D',
+        'on-danger-container': '#FECACA',
+        'light-primary': '#00685F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#008378',
+        'light-on-primary-container': '#F4FFFC',
+        'light-secondary': '#855300',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FEA619',
+        'light-on-secondary-container': '#3B2300',
+        'light-tertiary': '#924628',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-surface': '#F6FAFE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F0F4F8',
+        'light-surface-container': '#EAEEF3',
+        'light-surface-container-high': '#E4E9ED',
+        'light-on-surface': '#171C1F',
+        'light-on-surface-variant': '#3D4947',
+        'light-outline': '#6D7A77',
+        'light-outline-variant': '#BCC9C6',
+        'dark-primary': '#6BD8CB',
+        'dark-on-primary': '#003732',
+        'dark-primary-container': '#006A61',
+        'dark-on-primary-container': '#F2FFFC',
+        'dark-secondary': '#FFB95F',
+        'dark-on-secondary': '#472A00',
+        'dark-secondary-container': '#855300',
+        'dark-on-secondary-container': '#FFEEDE',
+        'dark-tertiary': '#FFB59A',
+        'dark-on-tertiary': '#591C02',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-surface': '#0F1417',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#303539',
+        'dark-on-surface': '#DFE3E7',
+        'dark-on-surface-variant': '#BCC9C6',
+        'dark-outline': '#879391',
+        'dark-outline-variant': '#3D4947',
+      },
+      borderRadius: {
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Recursive"', 'sans-serif'],
+        'label': ['"Schibsted Grotesk"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Recursive:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface antialiased transition-colors duration-surface-enter ease-surface-enter">
+  <div class="min-h-[1024px] flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface transition-colors duration-surface-enter ease-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top App Shell Header -->
+    <header class="sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest transition-colors duration-surface-enter ease-surface-enter">
+      <div class="max-w-[1440px] mx-auto px-page-margin py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-9 h-9 rounded bg-light-primary-container dark:bg-dark-primary-container border border-light-primary dark:border-dark-primary flex items-center justify-center text-light-on-primary-container dark:text-dark-on-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">shield_lock</span>
+          </div>
+          <div>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Fraud Link Detector</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Signal SOC · Suspicious URL Triage Workbench</p>
+          </div>
+        </div>
+
+        <nav aria-label="Workspace views" class="flex items-center gap-gutter-sm">
+          <a href="#active-scan" class="px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary font-label text-label-lg text-light-primary dark:text-dark-primary transition-colors duration-state-change active:scale-[0.98]" data-design-text-token="label-lg">Active Scan</a>
+          <a href="#triage-queue" class="px-gutter-md py-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change active:scale-[0.98]" data-design-text-token="label-lg">Triage Queue</a>
+          <button type="button" id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle light and dark theme" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-lg text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">light_mode</span>
+            <span id="theme-toggle-label" class="hidden sm:inline" data-design-text-token="label-lg">Light</span>
+          </button>
+          <div class="hidden md:flex items-center gap-gutter-sm pl-gutter-md border-l border-light-outline-variant dark:border-dark-outline-variant">
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Telemetry online" class="inline-block w-2 h-2 rounded-full bg-success"></span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3/3 Intel Feeds Ready</span>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Sticky URL Command Bar -->
+      <div class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low transition-colors duration-surface-enter ease-surface-enter">
+        <div class="max-w-[1440px] mx-auto px-page-margin py-gutter-md flex flex-col lg:flex-row items-stretch lg:items-center gap-gutter-md">
+          <div class="flex-1 relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary absolute left-3 pointer-events-none">link</span>
+            <input id="workbench-url-input" type="url" aria-label="Target URL" value="https://paypa1-secure-verify.com/auth/login?ref=wa_alert" class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary rounded pl-10 pr-gutter-md py-gutter-sm font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface outline-none transition-colors duration-state-change">
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+            <button id="scan-link-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="runScanFeedback(this)" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg border border-light-primary dark:border-dark-primary hover:bg-light-primary-container dark:hover:bg-dark-primary-container hover:text-light-on-primary-container dark:hover:text-dark-on-primary-container transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+              <span class="material-symbols-outlined text-[18px] transition-transform duration-state-change" aria-hidden="true">radar</span>
+              <span data-design-text-token="label-lg">Scan Link</span>
+            </button>
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" onclick="checkClipboardFeedback(this)" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-lg border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+              <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">content_paste_search</span>
+              <span data-design-text-token="label-lg">Check Clipboard</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="document.getElementById(&#39;workbench-url-input&#39;).value=&#39;&#39;" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-lg border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+              <span data-design-text-token="label-lg">Clear</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Two-Column Triage Workbench (65% / 35%) -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-page-margin py-section grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+      <!-- Left Primary Column (8 cols / ~66%) -->
+      <div class="lg:col-span-8 flex flex-col gap-gutter-lg min-w-0">
+
+        <!-- Risk Verdict Banner -->
+        <section aria-labelledby="verdict-heading" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-danger rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter ease-surface-enter">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+            <div class="flex items-start gap-gutter-md">
+              <div class="w-10 h-10 rounded bg-danger-container border border-danger flex items-center justify-center text-on-danger-container shrink-0">
+                <span class="material-symbols-outlined text-[22px]" aria-hidden="true">gpp_bad</span>
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-gutter-sm mb-gutter-xs">
+                  <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-danger-container text-on-danger-container border border-danger font-label text-label-sm">
+                    <span data-design-text-token="label-sm">HIGH RISK</span>
+                  </span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Score 92 / 100 · Evaluated 14:04:18 UTC</span>
+                </div>
+                <h2 id="verdict-heading" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-lg">
+                  Brand impersonation and newly registered phishing domain
+                </h2>
+              </div>
+            </div>
+            <div class="flex items-center gap-gutter-sm shrink-0">
+              <button type="button" id="copy-defanged-btn" onclick="copyDefanged()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-lg text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+                <span id="copy-defanged-icon" class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">content_copy</span>
+                <span id="copy-defanged-label" data-design-text-token="label-lg">Copy Defanged URL</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm transition-colors duration-surface-enter">
+            <code class="font-mono text-mono-md text-light-error dark:text-danger break-all" data-design-text-token="mono-md">hxxps://paypa1-secure-verify[.]com/auth/login?ref=wa_alert</code>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" data-design-text-token="label-sm">Defanged for safe sharing</span>
+          </div>
+
+          <!-- Key Triggered Signals -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+            <div class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md transition-colors duration-surface-enter">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-gutter-xs" data-design-text-token="label-sm">Lookalike Match</span>
+              <span class="font-title text-title-sm text-light-error dark:text-danger" data-design-text-token="title-sm">PayPal (94% similarity)</span>
+            </div>
+            <div class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md transition-colors duration-surface-enter">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-gutter-xs" data-design-text-token="label-sm">Domain Age</span>
+              <span class="font-title text-title-sm text-light-secondary dark:text-warning tabular-nums" data-design-text-token="title-sm">3 days (2026-12-15)</span>
+            </div>
+            <div class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md transition-colors duration-surface-enter">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-gutter-xs" data-design-text-token="label-sm">Redirect Chain</span>
+              <span class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="title-sm">3 hops (cross-domain)</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- URL Structure & Anatomy Tokenizer -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+          <header class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div>
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">URL Structure Breakdown</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Parsed client-side without external network execution</p>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">token</span>
+          </header>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm transition-colors duration-surface-enter">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Protocol</span>
+              <span class="font-mono text-mono-md text-light-primary dark:text-success" data-design-text-token="mono-md">https://</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-danger rounded-sm p-gutter-sm transition-colors duration-surface-enter">
+              <span class="font-label text-label-sm text-light-error dark:text-danger block" data-design-text-token="label-sm">Hostname (Typosquat)</span>
+              <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface break-all" data-design-text-token="mono-md">paypa1-secure-verify.com</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm transition-colors duration-surface-enter">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Path</span>
+              <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">/auth/login</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm transition-colors duration-surface-enter">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Query String</span>
+              <span class="font-mono text-mono-md text-light-secondary dark:text-warning" data-design-text-token="mono-md">?ref=wa_alert</span>
+            </div>
+          </div>
+
+          <div class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-md flex items-start gap-gutter-sm transition-colors duration-surface-enter">
+            <span class="material-symbols-outlined text-[18px] text-light-secondary dark:text-warning shrink-0" aria-hidden="true">warning</span>
+            <p class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="body-sm">
+              Character substitution detected: numeral <code class="font-mono text-mono-sm text-light-secondary dark:text-warning">1</code> replaces lowercase <code class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">l</code> in <code class="font-mono text-mono-sm text-light-error dark:text-danger">paypa1</code>, combined with high-urgency lure tokens (<code class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">secure-verify</code>).
+            </p>
+          </div>
+        </article>
+
+        <!-- Redirect Chain Inspector -->
+        <article data-component-id="card-elevated-redirects" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+          <header class="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div class="min-w-0">
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Redirect Chain Inspector</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Server-side HEAD/GET trace without executing page scripts</p>
+            </div>
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm tabular-nums shrink-0">
+              <span data-design-text-token="mono-sm">3 hops · 412ms</span>
+            </span>
+          </header>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <!-- Hop 1 -->
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary rounded-sm p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container border border-warning shrink-0 tabular-nums" data-design-text-token="mono-sm">302</span>
+                <div class="min-w-0">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Hop 1 · Entry Shortener</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate block" data-design-text-token="mono-sm">hxxps://t[.]ly/v9K2m</span>
+                </div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0" data-design-text-token="mono-sm">94ms</span>
+            </div>
+
+            <!-- Hop 2 -->
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary rounded-sm p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container border border-warning shrink-0 tabular-nums" data-design-text-token="mono-sm">301</span>
+                <div class="min-w-0">
+                  <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Hop 2 · Cloaker Relay</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate block" data-design-text-token="mono-sm">hxxps://trk-gateway[.]cfd/r/88412</span>
+                </div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0" data-design-text-token="mono-sm">168ms</span>
+            </div>
+
+            <!-- Hop 3 -->
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-danger rounded-sm p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm transition-colors duration-state-change">
+              <div class="flex items-center gap-gutter-md min-w-0">
+                <span class="font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded-sm bg-danger-container text-on-danger-container border border-danger shrink-0 tabular-nums" data-design-text-token="mono-sm">200</span>
+                <div class="min-w-0">
+                  <span class="font-label text-label-sm text-light-error dark:text-danger block" data-design-text-token="label-sm">Hop 3 · Final Destination (Cross-Domain)</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate block" data-design-text-token="mono-sm">hxxps://paypa1-secure-verify[.]com/auth/login?ref=wa_alert</span>
+                </div>
+              </div>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0" data-design-text-token="mono-sm">150ms</span>
+            </div>
+          </div>
+        </article>
+
+      </div>
+
+      <!-- Right Secondary Telemetry Column (4 cols / ~34%) -->
+      <aside class="lg:col-span-4 flex flex-col gap-gutter-lg min-w-0">
+
+        <!-- Multi-Source Threat Intelligence -->
+        <article data-component-id="card-elevated-intel" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+          <header class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div>
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Threat Intelligence</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Multi-provider correlation</p>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">hub</span>
+          </header>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+              <span class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">Google Safe Browsing</span>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-danger-container text-on-danger-container border border-danger" data-design-text-token="label-sm">SOCIAL_ENGINEERING</span>
+            </div>
+            <div class="flex items-center justify-between bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+              <span class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">PhishTank</span>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-danger-container text-on-danger-container border border-danger" data-design-text-token="label-sm">VERIFIED PHISH</span>
+            </div>
+            <div class="flex items-center justify-between bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+              <span class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">URLhaus</span>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container border border-success" data-design-text-token="label-sm">NO MALWARE</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- DNS & RDAP Reconnaissance -->
+        <article data-component-id="card-elevated-recon" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+          <header class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div>
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">DNS &amp; RDAP Recon</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Domain registration &amp; records</p>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">dns</span>
+          </header>
+
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Registered</span>
+              <span class="font-mono text-mono-sm text-light-secondary dark:text-warning tabular-nums" data-design-text-token="mono-sm">2026-12-15</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Registrar</span>
+              <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate block" data-design-text-token="mono-sm">NameSilo LLC</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">IPv4 (A)</span>
+              <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">198.51.100.77</span>
+            </div>
+            <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">MX / SPF</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">None configured</span>
+            </div>
+          </div>
+
+          <button type="button" onclick="toggleRdap()" class="w-full flex items-center justify-between px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.99] cursor-pointer">
+            <span data-design-text-token="label-sm">Raw Nameservers &amp; RDAP</span>
+            <span id="rdap-chevron" class="material-symbols-outlined text-[16px] transition-transform duration-state-change ease-state-change" aria-hidden="true">expand_more</span>
+          </button>
+
+          <div id="rdap-details" hidden class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant space-y-1 transition-opacity duration-surface-enter ease-surface-enter">
+            <div>NS1: ns1.dnsowl.com</div>
+            <div>NS2: ns2.dnsowl.com</div>
+            <div>Status: clientTransferProhibited</div>
+          </div>
+        </article>
+
+        <!-- Sandboxed Screenshot Preview -->
+        <article data-component-id="card-elevated-preview" data-component-type="card" data-component-variant="outlined" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+          <header class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div>
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Sandboxed Page Preview</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Headless capture · JS isolated</p>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">screenshot_monitor</span>
+          </header>
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-lg flex flex-col items-center justify-center text-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-[28px] text-light-secondary dark:text-warning" aria-hidden="true">visibility_off</span>
+            <p class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-sm">Credential-harvesting login form detected on remote render.</p>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">1280×720 · TLS 1.3 · Let&#39;s Encrypt</span>
+          </div>
+        </article>
+
+      </aside>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest py-gutter-lg transition-colors duration-surface-enter">
+      <div class="max-w-[1440px] mx-auto px-page-margin flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Fraud Link Detector · Client-side URL parsing + on-demand threat intelligence</p>
+        <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">Zero auto-navigation guarantee</p>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    function toggleTheme() {
+      var html = document.documentElement;
+      var isDark = html.classList.toggle('dark');
+      var icon = document.getElementById('theme-toggle-icon');
+      var label = document.getElementById('theme-toggle-label');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      if (label) label.textContent = isDark ? 'Light' : 'Dark';
+    }
+    function runScanFeedback(btn) {
+      var label = btn.querySelector('span[data-design-text-token]');
+      var icon = btn.querySelector('.material-symbols-outlined');
+      if (!label) return;
+      var orig = label.textContent;
+      label.textContent = 'Scanning...';
+      if (icon) icon.textContent = 'sync';
+      setTimeout(function() {
+        label.textContent = orig;
+        if (icon) icon.textContent = 'radar';
+      }, 900);
+    }
+    function checkClipboardFeedback(btn) {
+      var label = btn.querySelector('span[data-design-text-token]');
+      if (!label) return;
+      var orig = label.textContent;
+      label.textContent = 'Clipboard Ready';
+      setTimeout(function() {
+        label.textContent = orig;
+      }, 1400);
+    }
+    function copyDefanged() {
+      var label = document.getElementById('copy-defanged-label');
+      var icon = document.getElementById('copy-defanged-icon');
+      if (label) {
+        label.textContent = 'Copied Defanged URL';
+        if (icon) icon.textContent = 'check';
+        setTimeout(function() {
+          label.textContent = 'Copy Defanged URL';
+          if (icon) icon.textContent = 'content_copy';
+        }, 1800);
+      }
+    }
+    function toggleRdap() {
+      var panel = document.getElementById('rdap-details');
+      var chev = document.getElementById('rdap-chevron');
+      if (!panel) return;
+      var isHidden = panel.hasAttribute('hidden');
+      if (isHidden) {
+        panel.removeAttribute('hidden');
+        if (chev) chev.style.transform = 'rotate(180deg)';
+      } else {
+        panel.setAttribute('hidden', '');
+        if (chev) chev.style.transform = 'rotate(0deg)';
+      }
+    }
+  </script>
+
+
+</body></html>
+
+<!-- URL Input & Triage Queue -->
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>URL Input &amp; Triage Queue — Fraud Link Detector</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-teal': '#0D9488',
+        'brand-amber': '#F59E0B',
+        'success': '#34D399',
+        'on-success': '#00291B',
+        'success-container': '#064E3B',
+        'on-success-container': '#A7F3D0',
+        'warning': '#FBBF24',
+        'on-warning': '#3B2300',
+        'warning-container': '#5C3800',
+        'on-warning-container': '#FDE68A',
+        'danger': '#F87171',
+        'on-danger': '#450A0A',
+        'danger-container': '#7F1D1D',
+        'on-danger-container': '#FECACA',
+        'light-primary': '#00685F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#008378',
+        'light-on-primary-container': '#F4FFFC',
+        'light-secondary': '#855300',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FEA619',
+        'light-on-secondary-container': '#3B2300',
+        'light-tertiary': '#924628',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-surface': '#F6FAFE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F0F4F8',
+        'light-surface-container': '#EAEEF3',
+        'light-surface-container-high': '#E4E9ED',
+        'light-on-surface': '#171C1F',
+        'light-on-surface-variant': '#3D4947',
+        'light-outline': '#6D7A77',
+        'light-outline-variant': '#BCC9C6',
+        'dark-primary': '#6BD8CB',
+        'dark-on-primary': '#003732',
+        'dark-primary-container': '#006A61',
+        'dark-on-primary-container': '#F2FFFC',
+        'dark-secondary': '#FFB95F',
+        'dark-on-secondary': '#472A00',
+        'dark-secondary-container': '#855300',
+        'dark-on-secondary-container': '#FFEEDE',
+        'dark-tertiary': '#FFB59A',
+        'dark-on-tertiary': '#591C02',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-surface': '#0F1417',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#303539',
+        'dark-on-surface': '#DFE3E7',
+        'dark-on-surface-variant': '#BCC9C6',
+        'dark-outline': '#879391',
+        'dark-outline-variant': '#3D4947',
+      },
+      borderRadius: {
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Recursive"', 'sans-serif'],
+        'label': ['"Schibsted Grotesk"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Recursive:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface antialiased transition-colors duration-surface-enter ease-surface-enter">
+  <div class="min-h-[1024px] flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface transition-colors duration-surface-enter ease-surface-enter" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top App Shell Header (Matches Active Scan Workbench) -->
+    <header class="sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest transition-colors duration-surface-enter ease-surface-enter">
+      <div class="max-w-[1440px] mx-auto px-page-margin py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <div class="w-9 h-9 rounded bg-light-primary-container dark:bg-dark-primary-container border border-light-primary dark:border-dark-primary flex items-center justify-center text-light-on-primary-container dark:text-dark-on-primary-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">shield_lock</span>
+          </div>
+          <div>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Fraud Link Detector</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Signal SOC · Suspicious URL Triage Workbench</p>
+          </div>
+        </div>
+
+        <nav aria-label="Workspace views" class="flex items-center gap-gutter-sm">
+          <a href="#active-scan" class="px-gutter-md py-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change active:scale-[0.98]" data-design-text-token="label-lg">Active Scan</a>
+          <a href="#triage-queue" class="px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary font-label text-label-lg text-light-primary dark:text-dark-primary transition-colors duration-state-change active:scale-[0.98]" data-design-text-token="label-lg">Triage Queue</a>
+          <button type="button" id="theme-toggle-btn" onclick="toggleTheme()" aria-label="Toggle light and dark theme" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-label text-label-lg text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">light_mode</span>
+            <span id="theme-toggle-label" class="hidden sm:inline" data-design-text-token="label-lg">Light</span>
+          </button>
+          <div class="hidden md:flex items-center gap-gutter-sm pl-gutter-md border-l border-light-outline-variant dark:border-dark-outline-variant">
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Telemetry online" class="inline-block w-2 h-2 rounded-full bg-success"></span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3/3 Intel Feeds Ready</span>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-page-margin py-section flex flex-col gap-gutter-xl">
+
+      <!-- Primary URL Input Console -->
+      <section aria-labelledby="console-heading" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-xl flex flex-col gap-gutter-lg transition-colors duration-surface-enter">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+          <div>
+            <h2 id="console-heading" class="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="display-lg">
+              Inspect a suspicious link before opening it
+            </h2>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose mt-gutter-xs text-pretty" data-design-text-token="body-md">
+              Paste a raw URL or entire WhatsApp, SMS, Telegram, or email message. Links are parsed locally and never visited from your browser.
+            </p>
+          </div>
+          <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-md py-gutter-xs rounded-sm shrink-0" data-design-text-token="mono-sm">Zero-Click Isolation</span>
+        </div>
+
+        <!-- Input & Action Row -->
+        <div class="flex flex-col lg:flex-row items-stretch lg:items-center gap-gutter-md">
+          <div class="flex-1 relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary absolute left-3 pointer-events-none">link</span>
+            <input id="landing-url-input" type="url" aria-label="Paste a suspicious URL or message" placeholder="Paste a suspicious URL or message snippet..." class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary rounded pl-10 pr-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline outline-none transition-colors duration-state-change">
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="runScanFeedback(this)" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg border border-light-primary dark:border-dark-primary hover:bg-light-primary-container dark:hover:bg-dark-primary-container hover:text-light-on-primary-container dark:hover:text-dark-on-primary-container transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">radar</span>
+              <span data-design-text-token="label-lg">Scan Link</span>
+            </button>
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" onclick="checkClipboardFeedback(this)" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-lg border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+              <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">content_paste_search</span>
+              <span data-design-text-token="label-lg">Check Clipboard</span>
+            </button>
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="document.getElementById(&#39;landing-url-input&#39;).value=&#39;&#39;" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-lg border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary cursor-pointer">
+              <span data-design-text-token="label-lg">Clear</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sample Test Vectors -->
+        <div class="pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Sample Attack Vectors (Click to Load)</span>
+          <div class="flex flex-wrap gap-gutter-sm">
+            <button type="button" onclick="loadSample(this, &#39;https://xn--e1afmkfd.example/login&#39;)" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] cursor-pointer">
+              <span data-design-text-token="mono-sm">Punycode (xn--)</span>
+            </button>
+            <button type="button" onclick="loadSample(this, &#39;http://192.0.2.1:8080/login&#39;)" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] cursor-pointer">
+              <span data-design-text-token="mono-sm">IP &amp; Port 8080</span>
+            </button>
+            <button type="button" onclick="loadSample(this, &#39;https://example.com@192.0.2.1/login&#39;)" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] cursor-pointer">
+              <span data-design-text-token="mono-sm">Authority @ Credentials</span>
+            </button>
+            <button type="button" onclick="loadSample(this, &#39;https://bit.ly/3xSampleNotice&#39;)" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] cursor-pointer">
+              <span data-design-text-token="mono-sm">URL Shortener</span>
+            </button>
+            <button type="button" onclick="loadSample(this, &#39;https://www.example.com/about-us&#39;)" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary font-mono text-mono-sm text-light-primary dark:text-success transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] cursor-pointer">
+              <span data-design-text-token="mono-sm">Clean HTTPS</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Split: Recent Scans (Left 8 cols) + Platform Triage & Safety (Right 4 cols) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+        <!-- Recent Scans History -->
+        <section aria-labelledby="recent-heading" class="lg:col-span-8 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+          <header class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+            <div>
+              <h3 id="recent-heading" class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Recent Local Scans</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Stored locally in browser · Click any item to re-inspect</p>
+            </div>
+            <button type="button" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-danger font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-danger transition-colors transition-transform duration-state-change active:scale-[0.98] cursor-pointer">
+              <span data-design-text-token="label-sm">Clear History</span>
+            </button>
+          </header>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <a href="#scan-1" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary rounded-sm p-gutter-md flex items-center justify-between gap-gutter-md transition-colors transition-transform duration-state-change active:scale-[0.99]">
+              <div class="min-w-0">
+                <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface truncate block" data-design-text-token="mono-md">hxxps://paypa1-secure-verify[.]com/auth/login</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">4m ago · PayPal lookalike · 3 hops</span>
+              </div>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-danger-container text-on-danger-container border border-danger shrink-0 tabular-nums" data-design-text-token="label-sm">HIGH 92</span>
+            </a>
+
+            <a href="#scan-2" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary rounded-sm p-gutter-md flex items-center justify-between gap-gutter-md transition-colors transition-transform duration-state-change active:scale-[0.99]">
+              <div class="min-w-0">
+                <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface truncate block" data-design-text-token="mono-md">hxxps://dhl-parcel-fee[.]top/track?id=99104</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">28m ago · Domain age 6 days · SMS lure</span>
+              </div>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container border border-warning shrink-0 tabular-nums" data-design-text-token="label-sm">MED 68</span>
+            </a>
+
+            <a href="#scan-3" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary rounded-sm p-gutter-md flex items-center justify-between gap-gutter-md transition-colors transition-transform duration-state-change active:scale-[0.99]">
+              <div class="min-w-0">
+                <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface truncate block" data-design-text-token="mono-md">https://github.com/aditya77288-web/fraud-link-detector</span>
+                <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">1h ago · Direct HTTPS · Clean</span>
+              </div>
+              <span class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-sm bg-success-container text-on-success-container border border-success shrink-0 tabular-nums" data-design-text-token="label-sm">LOW 04</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- Platform Guidance & Safety Notice -->
+        <aside class="lg:col-span-4 flex flex-col gap-gutter-lg">
+          <article class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+            <header class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+              <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Messaging Triage Tips</h3>
+              <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">forum</span>
+            </header>
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm transition-colors duration-surface-enter">
+                <span class="font-label text-label-sm text-light-primary dark:text-dark-primary block" data-design-text-token="label-sm">WhatsApp &amp; Telegram</span>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Long-press links to copy without triggering link previews or redirects.</p>
+              </div>
+              <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm transition-colors duration-surface-enter">
+                <span class="font-label text-label-sm text-light-primary dark:text-dark-primary block" data-design-text-token="label-sm">SMS &amp; Email</span>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Paste the entire message; URLs are extracted automatically before scanning.</p>
+              </div>
+            </div>
+          </article>
+        </aside>
+
+      </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest py-gutter-lg transition-colors duration-surface-enter">
+      <div class="max-w-[1440px] mx-auto px-page-margin flex flex-col sm:flex-row items-center justify-between gap-gutter-sm">
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Fraud Link Detector · Client-side URL parsing + on-demand threat intelligence</p>
+        <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">Zero auto-navigation guarantee</p>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    function toggleTheme() {
+      var html = document.documentElement;
+      var isDark = html.classList.toggle('dark');
+      var icon = document.getElementById('theme-toggle-icon');
+      var label = document.getElementById('theme-toggle-label');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      if (label) label.textContent = isDark ? 'Light' : 'Dark';
+    }
+    function runScanFeedback(btn) {
+      var label = btn.querySelector('span[data-design-text-token]');
+      var icon = btn.querySelector('.material-symbols-outlined');
+      if (!label) return;
+      var orig = label.textContent;
+      label.textContent = 'Scanning...';
+      if (icon) icon.textContent = 'sync';
+      setTimeout(function() {
+        label.textContent = orig;
+        if (icon) icon.textContent = 'radar';
+      }, 900);
+    }
+    function checkClipboardFeedback(btn) {
+      var label = btn.querySelector('span[data-design-text-token]');
+      if (!label) return;
+      var orig = label.textContent;
+      label.textContent = 'Clipboard Ready';
+      setTimeout(function() {
+        label.textContent = orig;
+      }, 1400);
+    }
+    function loadSample(btn, url) {
+      var input = document.getElementById('landing-url-input');
+      if (input) {
+        input.value = url;
+        input.focus();
+      }
+    }
+  </script>
+
+
+</body></html>
+
+<!-- Mobile Share Triage -->
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mobile Share Triage — Fraud Link Detector</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-teal': '#0D9488',
+        'brand-amber': '#F59E0B',
+        'success': '#34D399',
+        'on-success': '#00291B',
+        'success-container': '#064E3B',
+        'on-success-container': '#A7F3D0',
+        'warning': '#FBBF24',
+        'on-warning': '#3B2300',
+        'warning-container': '#5C3800',
+        'on-warning-container': '#FDE68A',
+        'danger': '#F87171',
+        'on-danger': '#450A0A',
+        'danger-container': '#7F1D1D',
+        'on-danger-container': '#FECACA',
+        'light-primary': '#00685F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#008378',
+        'light-on-primary-container': '#F4FFFC',
+        'light-secondary': '#855300',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FEA619',
+        'light-on-secondary-container': '#3B2300',
+        'light-tertiary': '#924628',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-surface': '#F6FAFE',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F0F4F8',
+        'light-surface-container': '#EAEEF3',
+        'light-surface-container-high': '#E4E9ED',
+        'light-on-surface': '#171C1F',
+        'light-on-surface-variant': '#3D4947',
+        'light-outline': '#6D7A77',
+        'light-outline-variant': '#BCC9C6',
+        'dark-primary': '#6BD8CB',
+        'dark-on-primary': '#003732',
+        'dark-primary-container': '#006A61',
+        'dark-on-primary-container': '#F2FFFC',
+        'dark-secondary': '#FFB95F',
+        'dark-on-secondary': '#472A00',
+        'dark-secondary-container': '#855300',
+        'dark-on-secondary-container': '#FFEEDE',
+        'dark-tertiary': '#FFB59A',
+        'dark-on-tertiary': '#591C02',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-surface': '#0F1417',
+        'dark-surface-container-lowest': '#0A0F12',
+        'dark-surface-container-low': '#171C1F',
+        'dark-surface-container': '#1B2023',
+        'dark-surface-container-high': '#262B2E',
+        'dark-surface-container-highest': '#303539',
+        'dark-on-surface': '#DFE3E7',
+        'dark-on-surface-variant': '#BCC9C6',
+        'dark-outline': '#879391',
+        'dark-outline-variant': '#3D4947',
+      },
+      borderRadius: {
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '6px',
+        'lg': '8px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Schibsted Grotesk"', 'sans-serif'],
+        'headline': ['"Schibsted Grotesk"', 'sans-serif'],
+        'title': ['"Schibsted Grotesk"', 'sans-serif'],
+        'body': ['"Recursive"', 'sans-serif'],
+        'label': ['"Schibsted Grotesk"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Recursive:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface antialiased transition-colors duration-surface-enter ease-surface-enter">
+  <div class="min-h-[884px] flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface max-w-[390px] mx-auto border-x border-light-outline-variant dark:border-dark-outline-variant transition-colors duration-surface-enter ease-surface-enter" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Mobile Header -->
+    <header class="sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-sm transition-colors duration-surface-enter">
+      <div class="flex items-center gap-gutter-sm min-w-0">
+        <div class="w-8 h-8 rounded bg-light-primary-container dark:bg-dark-primary-container border border-light-primary dark:border-dark-primary flex items-center justify-center text-light-on-primary-container dark:text-dark-on-primary-container shrink-0">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shield_lock</span>
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-headline text-title-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="title-sm">Fraud Link Detector</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Share-Sheet Triage</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-gutter-xs shrink-0">
+        <button type="button" onclick="toggleTheme()" aria-label="Toggle light and dark theme" class="inline-flex items-center justify-center w-8 h-8 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary text-light-primary dark:text-dark-primary transition-colors transition-transform duration-state-change active:scale-[0.95] cursor-pointer">
+          <span id="mobile-theme-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true">light_mode</span>
+        </button>
+        <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm bg-danger-container text-on-danger-container border border-danger font-label text-label-sm shrink-0">
+          <span data-design-text-token="label-sm">HIGH 92</span>
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Mobile Triage Stack -->
+    <main class="flex-1 px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Shared Source Context + Input Bar -->
+      <section aria-label="Shared URL" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm transition-colors duration-surface-enter">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-sm text-light-primary dark:text-dark-primary flex items-center gap-gutter-xs" data-design-text-token="label-sm">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">share</span>
+            Received via WhatsApp Share
+          </span>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">14:04 UTC</span>
+        </div>
+        <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+          <code class="font-mono text-mono-sm text-light-error dark:text-danger break-all" data-design-text-token="mono-sm">hxxps://paypa1-secure-verify[.]com/auth/login?ref=wa_alert</code>
+        </div>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="runMobileScan(this)" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg border border-light-primary dark:border-dark-primary hover:bg-light-primary-container dark:hover:bg-dark-primary-container hover:text-light-on-primary-container dark:hover:text-dark-on-primary-container transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">radar</span>
+            <span data-design-text-token="label-lg">Re-Scan</span>
+          </button>
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" onclick="copyMobileDefanged(this)" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-lg border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change ease-state-change active:scale-[0.98] cursor-pointer">
+            <span class="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">content_copy</span>
+            <span data-design-text-token="label-lg">Defanged</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Risk Verdict Card -->
+      <section aria-labelledby="mobile-verdict-heading" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-danger rounded p-gutter-md flex flex-col gap-gutter-md transition-colors duration-surface-enter">
+        <div class="flex items-start gap-gutter-sm">
+          <span class="material-symbols-outlined text-[22px] text-light-error dark:text-danger shrink-0 mt-0.5" aria-hidden="true">gpp_bad</span>
+          <div>
+            <h2 id="mobile-verdict-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface text-balance" data-design-text-token="headline-md">
+              Do not open this link
+            </h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-gutter-xs text-pretty" data-design-text-token="body-sm">
+              Impersonates PayPal using numeral substitution (<code class="font-mono text-light-secondary dark:text-warning">paypa1</code>) on a 3-day-old domain.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Safe Browsing</span>
+            <span class="font-label text-label-sm text-light-error dark:text-danger" data-design-text-token="label-sm">Phishing Match</span>
+          </div>
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Redirect Hops</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">3 hops (412ms)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Redirect Chain Compact -->
+      <article class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm transition-colors duration-surface-enter">
+        <header class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-xs">
+          <h3 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Redirect Path</h3>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3 hops</span>
+        </header>
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center gap-gutter-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-secondary dark:text-warning shrink-0" data-design-text-token="mono-sm">302</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="mono-sm">t[.]ly/v9K2m</span>
+          </div>
+          <div class="flex items-center gap-gutter-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-secondary dark:text-warning shrink-0" data-design-text-token="mono-sm">301</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="mono-sm">trk-gateway[.]cfd/r/88412</span>
+          </div>
+          <div class="flex items-center gap-gutter-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-danger rounded-sm p-gutter-sm">
+            <span class="font-mono text-mono-sm text-light-error dark:text-danger shrink-0" data-design-text-token="mono-sm">200</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate" data-design-text-token="mono-sm">paypa1-secure-verify[.]com</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Collapsible DNS & RDAP -->
+      <article class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm transition-colors duration-surface-enter">
+        <button type="button" onclick="toggleMobileRecon()" class="w-full flex items-center justify-between font-title text-title-sm text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+          <span data-design-text-token="title-sm">DNS &amp; RDAP Telemetry</span>
+          <span id="mobile-recon-icon" class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary transition-transform duration-state-change ease-state-change" aria-hidden="true">expand_more</span>
+        </button>
+        <div id="mobile-recon-body" hidden class="grid grid-cols-2 gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant transition-opacity duration-surface-enter">
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">Registered</span>
+            <span class="font-mono text-mono-sm text-light-secondary dark:text-warning tabular-nums" data-design-text-token="mono-sm">2026-12-15</span>
+          </div>
+          <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-sm">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block" data-design-text-token="label-sm">IPv4</span>
+            <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">198.51.100.77</span>
+          </div>
+        </div>
+      </article>
+
+    </main>
+
+    <!-- Mobile Footer -->
+    <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-lg py-gutter-md text-center transition-colors duration-surface-enter">
+      <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">Zero auto-navigation · Local URL parse</p>
+    </footer>
+
+  </div>
+
+  <script>
+    function toggleTheme() {
+      var html = document.documentElement;
+      var isDark = html.classList.toggle('dark');
+      var icon = document.getElementById('mobile-theme-icon');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+    }
+    function runMobileScan(btn) {
+      var label = btn.querySelector('span[data-design-text-token]');
+      var icon = btn.querySelector('.material-symbols-outlined');
+      if (!label) return;
+      var orig = label.textContent;
+      label.textContent = 'Scanning...';
+      if (icon) icon.textContent = 'sync';
+      setTimeout(function() {
+        label.textContent = orig;
+        if (icon) icon.textContent = 'radar';
+      }, 900);
+    }
+    function copyMobileDefanged(btn) {
+      var label = btn.querySelector('span[data-design-text-token]');
+      var icon = btn.querySelector('.material-symbols-outlined');
+      if (!label) return;
+      var orig = label.textContent;
+      label.textContent = 'Copied';
+      if (icon) icon.textContent = 'check';
+      setTimeout(function() {
+        label.textContent = orig;
+        if (icon) icon.textContent = 'content_copy';
+      }, 1400);
+    }
+    function toggleMobileRecon() {
+      var body = document.getElementById('mobile-recon-body');
+      var icon = document.getElementById('mobile-recon-icon');
+      if (!body) return;
+      if (body.hasAttribute('hidden')) {
+        body.removeAttribute('hidden');
+        if (icon) icon.style.transform = 'rotate(180deg)';
+      } else {
+        body.setAttribute('hidden', '');
+        if (icon) icon.style.transform = 'rotate(0deg)';
+      }
+    }
+  </script>
+
+
+</body></html>

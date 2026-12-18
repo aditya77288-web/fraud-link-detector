@@ -1,13 +1,4 @@
-import { useState } from 'react';
-import {
-  Camera,
-  RotateCw,
-  AlertTriangle,
-  CheckCircle2,
-  Maximize2,
-  X,
-  ShieldAlert,
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
 import { ScreenshotClientState } from '../types/screenshot';
 
 interface ScreenshotPreviewCardProps {
@@ -20,6 +11,12 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
     data: null,
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // Reset preview when inspected URL changes
+  useEffect(() => {
+    setState({ status: 'idle', data: null });
+    setIsModalOpen(false);
+  }, [targetUrl]);
 
   const handleCapture = async () => {
     setState({ status: 'loading', data: null });
@@ -52,100 +49,102 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
   };
 
   return (
-    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl shadow-slate-950/40 backdrop-blur-sm">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2">
-          <Camera className="w-5 h-5 text-blue-400" aria-hidden="true" />
-          <h3 className="text-base sm:text-lg font-bold text-white">
-            Website Visual Preview
+    <article
+      aria-labelledby="sandbox-preview-heading"
+      className="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md transition-colors duration-surface-enter"
+    >
+      <header className="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+        <div>
+          <h3
+            id="sandbox-preview-heading"
+            className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface"
+          >
+            Sandboxed Page Preview
           </h3>
-        </div>
-        {state.status === 'success' && (
-          <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-950/60 border border-emerald-800/80 px-2.5 py-1 rounded-full font-medium">
-            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Snapshot Rendered
-          </span>
-        )}
-      </div>
-
-      {/* Security Disclaimer & Privacy Disclosure */}
-      <div className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 flex items-start gap-2.5 text-xs text-slate-300 mb-4">
-        <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-        <div className="space-y-1 leading-relaxed">
-          <p>
-            <strong className="text-amber-300 font-semibold">Isolated Sandbox Preview: </strong>
-            Rendered on a remote cloud browser. An untrusted page cannot infect your device through an image. However, visual appearance does not prove safety—phishing websites frequently mimic authentic brand login screens.
-          </p>
-          <p className="text-slate-400 text-[11px]">
-            Privacy Notice: Capturing a snapshot transmits this URL to an external rendering service (Microlink API), which may temporarily cache public page captures on its CDN.
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Headless capture · JS isolated
           </p>
         </div>
-      </div>
+        <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+          screenshot_monitor
+        </span>
+      </header>
 
-      {/* Idle State: Trigger Button */}
+      {/* Idle State */}
       {state.status === 'idle' && (
-        <div className="text-center py-6 px-4 bg-slate-950/60 border border-slate-800/80 rounded-xl">
-          <p className="text-xs sm:text-sm text-slate-400 mb-4 max-w-md mx-auto">
-            Take an isolated snapshot of this webpage without executing scripts or opening links on your device.
+        <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-lg flex flex-col items-center justify-center text-center gap-gutter-sm">
+          <span
+            className="material-symbols-outlined text-[28px] text-light-secondary dark:text-warning"
+            aria-hidden="true"
+          >
+            visibility_off
+          </span>
+          <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+            Capture an isolated remote render without executing page scripts on your device.
           </p>
           <button
             type="button"
             onClick={handleCapture}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-900/30 transition-all cursor-pointer active:scale-[0.99]"
+            className="mt-gutter-xs inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-lg border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors transition-transform duration-state-change active:scale-[0.98] cursor-pointer"
           >
-            <Camera className="w-4 h-4" aria-hidden="true" />
+            <span className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+              photo_camera
+            </span>
             <span>Capture Visual Preview</span>
           </button>
+          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Sent to remote sandbox on click only
+          </span>
         </div>
       )}
 
       {/* Loading State */}
       {state.status === 'loading' && (
-        <div className="py-10 text-center bg-slate-950/60 border border-slate-800/80 rounded-xl">
-          <RotateCw className="w-6 h-6 text-blue-400 animate-spin mx-auto mb-3" aria-hidden="true" />
-          <p className="text-sm font-medium text-slate-200">
-            Rendering preview in isolated cloud sandbox...
-          </p>
-          <p className="text-xs text-slate-500 mt-1">
-            Navigating and capturing full page view (up to 8s)
+        <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-sm p-gutter-lg flex flex-col items-center justify-center text-center gap-gutter-sm">
+          <span
+            className="material-symbols-outlined text-[24px] text-light-primary dark:text-dark-primary animate-spin"
+            aria-hidden="true"
+          >
+            sync
+          </span>
+          <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+            Rendering isolated capture (up to 8s)...
           </p>
         </div>
       )}
 
-      {/* Success State: Image Preview */}
+      {/* Success State */}
       {state.status === 'success' && state.data?.imageDataUri && (
-        <div className="space-y-3">
-          <div className="relative group rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner">
+        <div className="flex flex-col gap-gutter-sm">
+          <div className="relative rounded-sm overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest">
             <img
               src={state.data.imageDataUri}
-              alt={`Visual preview of ${targetUrl}`}
-              className="w-full max-h-[460px] object-cover object-top select-none"
+              alt={`Isolated preview of ${targetUrl}`}
+              referrerPolicy="no-referrer"
+              className="w-full max-h-[260px] object-cover object-top select-none"
               loading="lazy"
             />
-            {/* Overlay expand button */}
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="absolute bottom-3 right-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-xs text-slate-200 border border-slate-700 shadow-md backdrop-blur-sm transition-all cursor-pointer"
-              title="Expand preview"
+              aria-label="Expand preview"
+              className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-gutter-sm py-gutter-xs rounded-sm bg-dark-surface-container-lowest/90 text-dark-on-surface border border-dark-outline-variant font-label text-label-sm hover:border-dark-primary transition-colors cursor-pointer"
             >
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">open_in_full</span>
               <span>Expand</span>
             </button>
           </div>
-
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-slate-400 pt-1">
+          <div className="flex items-center justify-between gap-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
             <span>
-              Viewport: {state.data.viewport?.width} × {state.data.viewport?.height} px · Captured {state.data.capturedAt ? new Date(state.data.capturedAt).toLocaleTimeString() : 'recently'}
+              {state.data.viewport?.width || 1280}×{state.data.viewport?.height || 720}
             </span>
             <button
               type="button"
               onClick={handleCapture}
-              className="inline-flex items-center gap-1 text-slate-300 hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
             >
-              <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Refresh Snapshot</span>
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">refresh</span>
+              <span>Refresh</span>
             </button>
           </div>
         </div>
@@ -153,27 +152,26 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
 
       {/* Error or Blocked State */}
       {(state.status === 'error' || state.status === 'timeout' || state.status === 'blocked_special_use') && (
-        <div className="p-4 rounded-xl bg-red-950/20 border border-red-900/40 text-center space-y-3">
-          <div className="flex items-center justify-center gap-2 text-red-400 font-semibold text-sm">
-            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <div className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-error dark:border-danger rounded-sm p-gutter-md flex flex-col gap-gutter-sm text-center">
+          <div className="flex items-center justify-center gap-gutter-xs font-label text-label-lg text-light-error dark:text-danger">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">error</span>
             <span>
               {state.status === 'blocked_special_use'
                 ? 'Destination Blocked'
                 : state.status === 'timeout'
-                ? 'Snapshot Request Timed Out'
-                : 'Unable to Render Preview'}
+                ? 'Snapshot Timed Out'
+                : 'Preview Unavailable'}
             </span>
           </div>
-          <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
+          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             {state.errorMessage || state.data?.error || 'The webpage could not be captured.'}
           </p>
           {state.status !== 'blocked_special_use' && (
             <button
               type="button"
               onClick={handleCapture}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer"
+              className="self-center inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-light-primary dark:hover:border-dark-primary cursor-pointer"
             >
-              <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Try Again</span>
             </button>
           )}
@@ -186,32 +184,33 @@ export function ScreenshotPreviewCard({ targetUrl }: ScreenshotPreviewCardProps)
           role="dialog"
           aria-modal="true"
           aria-label="Expanded visual preview"
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6"
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-gutter-lg"
         >
-          <div className="relative max-w-5xl w-full max-h-[90vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/80">
-              <div className="text-xs font-mono text-slate-300 truncate max-w-xl">
+          <div className="relative max-w-5xl w-full max-h-[90vh] bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-gutter-md p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <div className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate">
                 {targetUrl}
               </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="p-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"
                 aria-label="Close modal"
               >
-                <X className="w-5 h-5" />
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
               </button>
             </div>
-            <div className="flex-1 overflow-auto p-4 bg-slate-950 flex justify-center items-start">
+            <div className="flex-1 overflow-auto p-gutter-lg bg-light-surface dark:bg-dark-surface flex justify-center items-start">
               <img
                 src={state.data.imageDataUri}
                 alt={`Expanded preview of ${targetUrl}`}
-                className="max-w-full h-auto rounded-lg shadow-lg select-none"
+                referrerPolicy="no-referrer"
+                className="max-w-full h-auto rounded-sm select-none"
               />
             </div>
           </div>
         </div>
       )}
-    </div>
+    </article>
   );
 }
