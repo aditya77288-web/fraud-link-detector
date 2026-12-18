@@ -4,11 +4,11 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the four primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-GitHub Actions CI run #188 passed on main commit `029207d1b2867dfee4b848d29e3b1c3d678005fc`: 322 tests passed, TypeScript check passed, and production build passed.
+GitHub Actions CI run #193 passed on main commit `37e4c03a2c6811a1a261f7f983aa02dab0e5bc33`: the 322-test suite, TypeScript check, production build, and high/critical dependency audit all passed. `npm audit` reported 0 vulnerabilities.
 
 ```
 Total Test Suites: 15
-Latest verified CI run #188: 322 passed, 0 failed.
+Latest verified CI run #193: 322 passed, 0 failed.
 TypeScript Check: passed (`tsc --noEmit`).
 Production Build: passed (`vite build`).
 ```
