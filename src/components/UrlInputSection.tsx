@@ -325,7 +325,7 @@ export function UrlInputSection({
     return (
       <section
         aria-labelledby="command-bar-url-label"
-        className="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low transition-colors duration-surface-enter ease-surface-enter"
+        className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low transition-colors duration-surface-enter ease-surface-enter"
       >
         <div className="max-w-[1440px] mx-auto px-gutter-lg sm:px-page-margin py-gutter-md">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-gutter-md">
