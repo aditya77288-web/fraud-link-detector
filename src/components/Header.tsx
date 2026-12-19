@@ -21,7 +21,7 @@ export function Header({
   children,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest transition-colors duration-surface-enter ease-surface-enter">
+    <header className="sticky top-0 z-30 lg:static border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest transition-colors duration-surface-enter ease-surface-enter">
       <div className="max-w-[1440px] mx-auto px-gutter-lg sm:px-page-margin py-gutter-sm sm:py-gutter-md flex items-center justify-between gap-gutter-sm sm:gap-gutter-lg">
         {/* Brand Mark & Title */}
         <div className="flex items-center gap-gutter-sm sm:gap-gutter-md min-w-0">

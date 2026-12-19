@@ -26,8 +26,12 @@ const THEME_STORAGE_KEY = 'fld-theme';
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark') return saved;
+      try {
+        const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === 'light' || saved === 'dark') return saved;
+      } catch {
+        // Fall back to dark mode when browser storage is unavailable or blocked
+      }
     }
     return 'dark';
   });
@@ -318,33 +322,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface transition-colors duration-surface-enter ease-surface-enter">
-      {/* Top App Shell Header (+ Desktop Sticky Command Bar in Active Scan view) */}
-      <Header
-        activeView={activeView}
-        onSelectView={setActiveView}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        feedsSummary={feedsSummary}
-      >
-        {activeView === 'active-scan' && (
-          <div className="hidden lg:block">
-            <UrlInputSection
-              variant="command-bar"
-              inputUrl={inputUrl}
-              setInputUrl={setInputUrl}
-              onScan={handleScan}
-              onClear={handleClear}
-              isScanning={isScanning}
-              incomingCandidate={incomingCandidate}
-              onDismissIncomingCandidate={() => setIncomingCandidate(null)}
-            />
-          </div>
-        )}
-      </Header>
+      {/* Top App Shell Header (+ Single Shared Command Bar in Active Scan view) */}
+      <div className="contents lg:block lg:sticky lg:top-0 lg:z-30">
+        <Header
+          activeView={activeView}
+          onSelectView={setActiveView}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          feedsSummary={feedsSummary}
+        />
 
-      {/* Mobile Non-Sticky Command Bar when in Active Scan view */}
-      {activeView === 'active-scan' && (
-        <div className="lg:hidden">
+        {activeView === 'active-scan' && (
           <UrlInputSection
             variant="command-bar"
             inputUrl={inputUrl}
@@ -355,8 +343,8 @@ export default function App() {
             incomingCandidate={incomingCandidate}
             onDismissIncomingCandidate={() => setIncomingCandidate(null)}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Main Content */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-gutter-lg sm:px-page-margin py-section flex flex-col gap-gutter-xl">

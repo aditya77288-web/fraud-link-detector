@@ -130,12 +130,13 @@ export function redactSensitiveUrl(urlStr: string): string {
  * Loads recent scans safely from browser localStorage.
  */
 export function loadScanHistory(): ScanHistoryItem[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return [];
   }
 
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!window.localStorage) return [];
+    const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const items = JSON.parse(raw);
     if (!Array.isArray(items)) return [];
@@ -168,18 +169,19 @@ export function loadScanHistory(): ScanHistoryItem[] {
  * Saves recent scans into browser localStorage, capped strictly at the 10 most recent.
  */
 export function saveScanHistory(items: ScanHistoryItem[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return;
   }
 
   try {
+    if (!window.localStorage) return;
     const cappedAndSanitized = items
       .slice(0, MAX_HISTORY_ITEMS)
       .map((item) => ({
         ...item,
         displayUrl: redactSensitiveUrl(item.displayUrl),
       }));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cappedAndSanitized));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cappedAndSanitized));
   } catch {
     // Gracefully handle storage quota or privacy mode exceptions
   }
@@ -230,11 +232,12 @@ export function addScanToHistory(
  * Clears scan history from browser localStorage.
  */
 export function clearScanHistory(): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return;
   }
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    if (!window.localStorage) return;
+    window.localStorage.removeItem(STORAGE_KEY);
   } catch {
     // Ignore
   }
