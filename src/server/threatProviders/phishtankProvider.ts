@@ -1,4 +1,4 @@
-import { ThreatProvider, ProviderCheckOptions, cancelProviderResponseBody } from './baseProvider.js';
+import { ThreatProvider, ProviderCheckOptions, cancelProviderResponseBody, readLimitedProviderJson } from './baseProvider.js';
 import { NormalizedProviderResult } from '../../types/threatIntel.js';
 
 export class PhishtankProvider implements ThreatProvider {
@@ -69,7 +69,7 @@ export class PhishtankProvider implements ThreatProvider {
         };
       }
 
-      const json = await response.json() as {
+      const json = await readLimitedProviderJson(response) as {
         results?: {
           in_database?: boolean;
           valid?: boolean;
