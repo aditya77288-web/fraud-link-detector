@@ -260,7 +260,9 @@ export async function captureWebsiteScreenshot(
   fetchFn?: FetchFunction,
   hostResolver: ScreenshotHostResolver = defaultScreenshotHostResolver
 ): Promise<{ status: number; body: ScreenshotResult }> {
-  const upstreamFetch = fetchFn ?? fetch;\n\n  // 1. URL format & scheme validation (strictly http or https)
+  const upstreamFetch = fetchFn ?? fetch;
+
+  // 1. URL format & scheme validation (strictly http or https)
   const validation = validateThreatCheckUrl(rawUrl);
   if (!validation.valid || !validation.sanitizedUrl) {
     return {
@@ -428,10 +430,12 @@ export async function captureWebsiteScreenshot(
 
       // Do not follow provider-controlled redirects: the redirect destination
       // would otherwise bypass the hostname and DNS checks above.
-      const imgRes = await fetchFn(imageUrl, {
-        signal: controller.signal,
-        redirect: 'error',
-      });
+      const imgRes = fetchFn
+        ? await upstreamFetch(imageUrl, {
+          signal: controller.signal,
+          redirect: 'error',
+        })
+        : await fetchPinnedHttpsUrl(imageUrl, validatedImageAddresses, controller.signal);
 
       if (!imgRes.ok) {
         await cancelResponseBody(imgRes);
