@@ -735,3 +735,19 @@ test('API oversized JSON bodies return 413', async () => {
   assert.equal(response.status, 413);
   assert.deepEqual(await response.json(), { error: 'Request body exceeds the 100 KB limit.' });
 });
+
+
+test('querySafeBrowsing: rejects oversized successful protobuf responses without reporting clean', async () => {
+  let cancelled = false;
+  const oversized = new Uint8Array(128 * 1024 + 1).fill(0);
+  const result = await querySafeBrowsing('https://example.com', 'test-fake-key', async () =>
+    new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(oversized); },
+      cancel() { cancelled = true; },
+    }), { status: 200, headers: { 'Content-Type': 'application/x-protobuf' } })
+  );
+  assert.equal(result.status, 502);
+  assert.equal(result.body.checked, false);
+  assert.equal(result.body.isThreat, undefined);
+  assert.equal(cancelled, true);
+});
