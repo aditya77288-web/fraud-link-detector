@@ -1,4 +1,4 @@
-import { ThreatProvider, ProviderCheckOptions, cancelProviderResponseBody } from './baseProvider.js';
+import { ThreatProvider, ProviderCheckOptions, cancelProviderResponseBody, readLimitedProviderJson } from './baseProvider.js';
 import { NormalizedProviderResult } from '../../types/threatIntel.js';
 
 export class UrlhausProvider implements ThreatProvider {
@@ -69,7 +69,7 @@ export class UrlhausProvider implements ThreatProvider {
         };
       }
 
-      const json: unknown = await response.json();
+      const json: unknown = await readLimitedProviderJson(response);
       if (
         !json ||
         typeof json !== 'object' ||
