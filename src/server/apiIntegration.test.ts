@@ -172,6 +172,26 @@ test('POST /api/threat-check: Valid public URL - Clean domain returns isThreat f
   }
 });
 
+test('POST /api/threat-check: JSON response with malformed threat entries remains inconclusive', async () => {
+  const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-mock-key';
+  mockSafeBrowsingFetch = async () => new Response(
+    JSON.stringify({ threats: [{}], cacheDuration: '300s' }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } }
+  );
+
+  try {
+    const res = await postJson('/api/threat-check', { url: 'https://example.com' });
+    assert.equal(res.status, 502);
+    assert.equal(res.data.configured, true);
+    assert.equal(res.data.checked, false);
+    assert.ok(!('isThreat' in res.data));
+  } finally {
+    process.env.GOOGLE_SAFE_BROWSING_API_KEY = originalKey;
+    mockSafeBrowsingFetch = undefined;
+  }
+});
+
 test('POST /api/threat-check: Protobuf clean response is parsed as a completed check', async () => {
   const originalKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
   process.env.GOOGLE_SAFE_BROWSING_API_KEY = 'test-mock-key';
