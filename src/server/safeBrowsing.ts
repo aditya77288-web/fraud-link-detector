@@ -501,7 +501,7 @@ export async function querySafeBrowsing(
       }
     } else if (isProtobufContentType(successContentType)) {
       try {
-        const bytes = new Uint8Array(await response.arrayBuffer());
+        const bytes = await readLimitedSafeBrowsingBytes(response);
         data = parseSafeBrowsingProto(bytes);
       } catch {
         console.error('Google Safe Browsing diagnostic classification [MALFORMED_PROTOBUF]: HTTP 200 (response body was not valid protobuf)');
