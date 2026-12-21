@@ -1,4 +1,4 @@
-import { ThreatProvider, ProviderCheckOptions } from './baseProvider.js';
+import { ThreatProvider, ProviderCheckOptions, cancelProviderResponseBody } from './baseProvider.js';
 import { NormalizedProviderResult } from '../../types/threatIntel.js';
 
 export class UrlhausProvider implements ThreatProvider {
@@ -55,6 +55,7 @@ export class UrlhausProvider implements ThreatProvider {
       const responseTimeMs = Date.now() - startTime;
 
       if (!response.ok) {
+        await cancelProviderResponseBody(response);
         return {
           providerId: this.id,
           providerName: this.name,
