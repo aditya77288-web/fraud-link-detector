@@ -373,6 +373,32 @@ test('querySafeBrowsing: Reports non-object JSON primitive body as unavailable r
   assert.equal(result.body.error, 'Threat intelligence service is temporarily unavailable.');
 });
 
+
+test('querySafeBrowsing: rejects oversized successful JSON responses without reporting clean', async () => {
+  let cancelled = false;
+  const oversized = new Uint8Array(128 * 1024 + 1).fill(0x20);
+  const result = await querySafeBrowsing('https://example.com', 'test-fake-key', async () =>
+    new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(oversized); },
+      cancel() { cancelled = true; },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  );
+  assert.equal(result.status, 502);
+  assert.equal(result.body.checked, false);
+  assert.equal(result.body.isThreat, undefined);
+  assert.equal(cancelled, true);
+});
+
+test('querySafeBrowsing: rejects oversized upstream error JSON without parsing it', async () => {
+  const oversized = new Uint8Array(128 * 1024 + 1).fill(0x20);
+  const result = await querySafeBrowsing('https://example.com', 'test-fake-key', async () =>
+    new Response(oversized, { status: 403, headers: { 'Content-Type': 'application/json' } })
+  );
+  assert.equal(result.status, 502);
+  assert.equal(result.body.checked, false);
+  assert.equal(result.body.error, 'Threat intelligence service is temporarily unavailable.');
+});
+
 test('querySafeBrowsing: Mocked upstream 500 error returns generic temporary unavailability error without leaking key or raw upstream message', async () => {
   const mockFetch: typeof fetch = async (url, options) => {
     assert.equal(options?.method, 'GET');
