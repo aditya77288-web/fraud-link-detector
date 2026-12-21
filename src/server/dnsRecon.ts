@@ -130,7 +130,12 @@ export function isSpecialUseIpv6(ip: string): boolean {
   if (inRange(normalized, '::', 96)) return true;
 
   if (
+    // Well-known NAT64 prefix: reject it because it can encode private IPv4
+    // destinations that would otherwise appear as globally scoped IPv6.
+    inRange(normalized, '64:ff9b::', 96) ||
     inRange(normalized, '64:ff9b:1::', 48) ||
+    // Deprecated 6to4 embeds an IPv4 destination in the IPv6 address.
+    inRange(normalized, '2002::', 16) ||
     inRange(normalized, '100::', 64) ||
     inRange(normalized, '100:0:0:1::', 64) ||
     inRange(normalized, '2001:db8::', 32) ||
