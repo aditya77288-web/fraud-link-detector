@@ -207,6 +207,48 @@ function isJsonContentType(contentType: string | null): boolean {
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 }
 
+const MAX_SAFE_BROWSING_RESPONSE_BYTES = 128 * 1024;
+
+async function readLimitedSafeBrowsingBytes(response: globalThis.Response): Promise<Uint8Array> {
+  const contentLength = response.headers.get('content-length');
+  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > MAX_SAFE_BROWSING_RESPONSE_BYTES) {
+    try { await response.body?.cancel(); } catch {}
+    throw new Error('Safe Browsing response exceeded the maximum size limit.');
+  }
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > MAX_SAFE_BROWSING_RESPONSE_BYTES) {
+      throw new Error('Safe Browsing response exceeded the maximum size limit.');
+    }
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > MAX_SAFE_BROWSING_RESPONSE_BYTES) {
+        await reader.cancel('Safe Browsing response exceeded the maximum size limit.');
+        throw new Error('Safe Browsing response exceeded the maximum size limit.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 type ProtoField = { number: number; wireType: number; value: bigint | Uint8Array };
 
 function readProtoVarint(bytes: Uint8Array, state: { offset: number }): bigint {
@@ -386,7 +428,7 @@ export async function querySafeBrowsing(
       }
 
       try {
-        const errorJson = await response.json() as {
+        const errorBytes = await readLimitedSafeBrowsingBytes(response);\n        const errorJson = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(errorBytes)) as {
           error?: { code?: number; message?: string; status?: string };
         };
         if (errorJson?.error) {
@@ -446,7 +488,7 @@ export async function querySafeBrowsing(
 
     if (isJsonContentType(successContentType)) {
       try {
-        data = await response.json() as typeof data;
+        const bytes = await readLimitedSafeBrowsingBytes(response);\n        data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as typeof data;
       } catch {
         console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not valid JSON)');
         return returnUnavailable();
