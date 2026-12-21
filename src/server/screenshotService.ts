@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { request as httpsRequest } from 'node:https';
+import { Readable } from 'node:stream';
 import {
   isSpecialUseHostname,
   isSpecialUseIpv4,
@@ -30,15 +32,17 @@ const DNS_LOOKUP_TIMEOUT_MS = 3000;
  * check only: Microlink performs the target render on its own infrastructure, so
  * this application cannot pin the provider's eventual target socket.
  */
-async function isPublicScreenshotHost(
+async function resolvePublicScreenshotAddresses(
   hostname: string,
   resolver: ScreenshotHostResolver
-): Promise<boolean> {
-  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (isSpecialUseHostname(normalized)) return false;
+): Promise<string[] | null> {
+  const normalized = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  if (isSpecialUseHostname(normalized)) return null;
 
   if (isIP(normalized)) {
-    return !isSpecialUseIpv4(normalized) && !isSpecialUseIpv6(normalized);
+    return !isSpecialUseIpv4(normalized) && !isSpecialUseIpv6(normalized)
+      ? [normalized]
+      : null;
   }
 
   let timer: NodeJS.Timeout | undefined;
@@ -53,12 +57,77 @@ async function isPublicScreenshotHost(
       isIP(address) !== 0 &&
       !isSpecialUseIpv4(address) &&
       !isSpecialUseIpv6(address)
-    );
+    ) ? addresses : null;
   } catch {
-    return false;
+    return null;
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+async function isPublicScreenshotHost(
+  hostname: string,
+  resolver: ScreenshotHostResolver
+): Promise<boolean> {
+  return (await resolvePublicScreenshotAddresses(hostname, resolver)) !== null;
+}
+
+/**
+ * Fetch an HTTPS resource using one of the already-validated DNS answers.
+ * The original hostname remains the TLS SNI and certificate-verification name;
+ * only socket address resolution is pinned, closing the DNS rebinding window.
+ */
+async function fetchPinnedHttpsUrl(
+  rawUrl: string,
+  addresses: string[],
+  signal: AbortSignal
+): Promise<Response> {
+  const parsed = new URL(rawUrl);
+  const address = addresses[0];
+  const family = isIP(address);
+  if (!address || family === 0) throw new Error('No validated address available.');
+
+  return await new Promise<Response>((resolve, reject) => {
+    const pinnedLookup = ((
+      _hostname: string,
+      options: unknown,
+      callback: (...args: unknown[]) => void
+    ) => {
+      if (typeof options === 'object' && options !== null && 'all' in options && options.all === true) {
+        callback(null, [{ address, family }]);
+      } else {
+        callback(null, address, family);
+      }
+    }) as NonNullable<import('node:https').RequestOptions['lookup']>;
+
+    const request = httpsRequest({
+      protocol: 'https:',
+      hostname: parsed.hostname,
+      port: parsed.port || 443,
+      path: `${parsed.pathname}${parsed.search}`,
+      method: 'GET',
+      headers: { Accept: 'image/jpeg, image/png, image/webp' },
+      servername: parsed.hostname,
+      rejectUnauthorized: true,
+      lookup: pinnedLookup,
+      signal,
+    }, (incoming) => {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(incoming.headers)) {
+        if (Array.isArray(value)) value.forEach((entry) => headers.append(name, entry));
+        else if (value !== undefined) headers.set(name, String(value));
+      }
+      const body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+      resolve(new Response(body, {
+        status: incoming.statusCode || 502,
+        statusText: incoming.statusMessage,
+        headers,
+      }));
+    });
+
+    request.once('error', reject);
+    request.end();
+  });
 }
 
 /**
@@ -188,10 +257,10 @@ export async function readLimitedBuffer(
 export async function captureWebsiteScreenshot(
   rawUrl: string,
   apiKey?: string,
-  fetchFn: FetchFunction = fetch,
+  fetchFn?: FetchFunction,
   hostResolver: ScreenshotHostResolver = defaultScreenshotHostResolver
 ): Promise<{ status: number; body: ScreenshotResult }> {
-  // 1. URL format & scheme validation (strictly http or https)
+  const upstreamFetch = fetchFn ?? fetch;\n\n  // 1. URL format & scheme validation (strictly http or https)
   const validation = validateThreatCheckUrl(rawUrl);
   if (!validation.valid || !validation.sanitizedUrl) {
     return {
@@ -260,7 +329,7 @@ export async function captureWebsiteScreenshot(
   const timeoutId = setTimeout(() => controller.abort(), SCREENSHOT_TIMEOUT_MS);
 
   try {
-    const response = await fetchFn(providerUrl.toString(), {
+    const response = await upstreamFetch(providerUrl.toString(), {
       method: 'GET',
       headers,
       signal: controller.signal,
@@ -345,12 +414,8 @@ export async function captureWebsiteScreenshot(
       }
 
       const imgHost = parsedImgUrl.hostname.toLowerCase();
-      if (
-        isSpecialUseHostname(imgHost) ||
-        isSpecialUseIpv4(imgHost) ||
-        isSpecialUseIpv6(imgHost) ||
-        !(await isPublicScreenshotHost(imgHost, hostResolver))
-      ) {
+      const validatedImageAddresses = await resolvePublicScreenshotAddresses(imgHost, hostResolver);
+      if (!validatedImageAddresses) {
         clearTimeout(timeoutId);
         return {
           status: 502,
