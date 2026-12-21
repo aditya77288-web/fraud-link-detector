@@ -36,7 +36,7 @@ async function resolvePublicScreenshotAddresses(
   hostname: string,
   resolver: ScreenshotHostResolver
 ): Promise<string[] | null> {
-  const normalized = hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (isSpecialUseHostname(normalized)) return null;
 
   if (isIP(normalized)) {
