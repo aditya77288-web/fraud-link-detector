@@ -527,6 +527,43 @@ test('Scenario 18a: UrlhausProvider sends Auth-Key and parses threat response co
   assert.ok(result.evidence.some((e) => e.includes('exe, trojan')));
 });
 
+
+test('URLhaus cancels unread response bodies on non-success HTTP status', async () => {
+  let cancelled = false;
+  const provider = new UrlhausProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: async () => new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); },
+        cancel() { cancelled = true; },
+      }),
+      { status: 503, headers: { 'Content-Type': 'text/plain' } }
+    ),
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.equal(cancelled, true);
+});
+
+test('PhishTank cancels unread response bodies on non-success HTTP status', async () => {
+  let cancelled = false;
+  const provider = new PhishtankProvider();
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-phishtank-key',
+    fetchFn: async () => new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); },
+        cancel() { cancelled = true; },
+      }),
+      { status: 503, headers: { 'Content-Type': 'text/plain' } }
+    ),
+  });
+
+  assert.equal(result.status, 'unavailable');
+  assert.equal(cancelled, true);
+});
+
 test('UrlhausProvider omits raw transport exception details', async () => {
   const provider = new UrlhausProvider();
   const result = await provider.checkUrl('https://example.com', {
