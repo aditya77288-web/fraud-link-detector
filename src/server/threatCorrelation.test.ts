@@ -564,6 +564,38 @@ test('PhishTank cancels unread response bodies on non-success HTTP status', asyn
   assert.equal(cancelled, true);
 });
 
+
+test('URLhaus rejects streamed JSON responses larger than the configured provider limit', async () => {
+  const provider = new UrlhausProvider();
+  let cancelled = false;
+  const oversized = new Uint8Array(128 * 1024 + 1).fill(0x20);
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-urlhaus-key',
+    fetchFn: async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(oversized); },
+      cancel() { cancelled = true; },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+  });
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.error ?? '', /timed out|failed/i);
+  assert.equal(cancelled, true);
+});
+
+test('PhishTank rejects streamed JSON responses larger than the configured provider limit', async () => {
+  const provider = new PhishtankProvider();
+  let cancelled = false;
+  const oversized = new Uint8Array(128 * 1024 + 1).fill(0x20);
+  const result = await provider.checkUrl('https://example.com', {
+    apiKey: 'test-phishtank-key',
+    fetchFn: async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(oversized); },
+      cancel() { cancelled = true; },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+  });
+  assert.equal(result.status, 'unavailable');
+  assert.equal(cancelled, true);
+});
+
 test('UrlhausProvider omits raw transport exception details', async () => {
   const provider = new UrlhausProvider();
   const result = await provider.checkUrl('https://example.com', {
@@ -693,29 +725,20 @@ test('Scenario 18f: SafeBrowsingProvider enforces the caller timeout for the com
 test('UrlhausProvider keeps its timeout active while parsing the response body', async () => {
   const provider = new UrlhausProvider();
   let observedSignal: AbortSignal | undefined;
-
   const result = await provider.checkUrl('https://example.com/slow-urlhaus-body', {
     apiKey: 'test-urlhaus-key',
     timeoutMs: 10,
     fetchFn: async (_input, init) => {
       const signal = init?.signal;
-      assert.ok(signal, 'URLhaus fetch must receive an abort signal');
+      assert.ok(signal, 'Provider fetch must receive an abort signal');
       observedSignal = signal;
-      const response = new Response('{}', {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-      response.json = async () => await new Promise<unknown>((_resolve, reject) => {
-        if (signal.aborted) {
-          reject(signal.reason);
-          return;
-        }
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      });
-      return response;
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     },
   });
-
   assert.equal(observedSignal?.aborted, true);
   assert.equal(result.status, 'unavailable');
   assert.match(result.error ?? '', /timed out/i);
@@ -724,29 +747,20 @@ test('UrlhausProvider keeps its timeout active while parsing the response body',
 test('PhishtankProvider keeps its timeout active while parsing the response body', async () => {
   const provider = new PhishtankProvider();
   let observedSignal: AbortSignal | undefined;
-
   const result = await provider.checkUrl('https://example.com/slow-phishtank-body', {
     apiKey: 'test-phishtank-key',
     timeoutMs: 10,
     fetchFn: async (_input, init) => {
       const signal = init?.signal;
-      assert.ok(signal, 'PhishTank fetch must receive an abort signal');
+      assert.ok(signal, 'Provider fetch must receive an abort signal');
       observedSignal = signal;
-      const response = new Response('{}', {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-      response.json = async () => await new Promise<unknown>((_resolve, reject) => {
-        if (signal.aborted) {
-          reject(signal.reason);
-          return;
-        }
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      });
-      return response;
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     },
   });
-
   assert.equal(observedSignal?.aborted, true);
   assert.equal(result.status, 'unavailable');
   assert.match(result.error ?? '', /timed out/i);
