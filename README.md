@@ -172,6 +172,7 @@ Prior to dispatching any network request in `redirectInspector.ts` or evaluating
    - **Loopback Addresses**: `127.0.0.0/8`, `::1`
    - **Link-Local & Cloud Metadata**: `169.254.0.0/16`, `fe80::/10` (specifically guarding AWS/GCP/Azure `169.254.169.254`)
    - **IPv4-Mapped IPv6**: `::ffff:127.0.0.1` and mapped private blocks
+   - **IPv6 Transition Mechanisms**: the well-known NAT64 prefix `64:ff9b::/96` and deprecated 6to4 `2002::/16`, which can encode IPv4 destinations
    - **RFC 5737 Documentation Ranges**: `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`
    - **Multicast & Reserved**: `224.0.0.0/4`, `240.0.0.0/4`, `fc00::/7`
 3. If an IP falls into any restricted block, the connection is aborted immediately with `SSRF_BLOCKED`.
@@ -191,7 +192,7 @@ const customLookup: CustomLookupFunction = (hostname, options, callback) => {
 };
 ```
 
-The underlying TCP socket connects directly to the pre-screened IP address while preserving the original `Host` header for virtual hosting compliance.
+The underlying TCP socket connects directly to the pre-screened IP address while preserving the original `Host` header for virtual hosting compliance. After the response arrives, the redirect inspector also compares the socket's actual remote address with the pinned IP and fails closed on any mismatch.
 
 ### Stream Disposal & Resource Limiting
 
