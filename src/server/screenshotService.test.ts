@@ -305,6 +305,56 @@ test('captureWebsiteScreenshot: Rejects oversized JSON metadata from the screens
   assert.match(result.body.error || '', /oversized JSON/i);
 });
 
+
+test('captureWebsiteScreenshot: Cancels unsuccessful screenshot-provider response bodies', async () => {
+  let cancelled = false;
+  const failedProvider: typeof fetch = async () => new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); },
+      cancel() { cancelled = true; },
+    }),
+    { status: 503, headers: { 'Content-Type': 'text/plain' } }
+  );
+
+  const result = await captureWebsiteScreenshot(
+    'https://example.com/',
+    undefined,
+    failedProvider,
+    publicTestResolver
+  );
+
+  assert.equal(result.status, 502);
+  assert.equal(cancelled, true);
+});
+
+test('captureWebsiteScreenshot: Cancels unsuccessful CDN image response bodies', async () => {
+  let cancelled = false;
+  const failedCdn: typeof fetch = async (url) => {
+    if (String(url).includes('api.microlink.io')) {
+      return new Response(JSON.stringify({
+        data: { screenshot: { url: 'https://cdn.microlink.io/mock.jpg' } },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(new Uint8Array([1, 2, 3])); },
+        cancel() { cancelled = true; },
+      }),
+      { status: 503, headers: { 'Content-Type': 'text/plain' } }
+    );
+  };
+
+  const result = await captureWebsiteScreenshot(
+    'https://example.com/',
+    undefined,
+    failedCdn,
+    publicTestResolver
+  );
+
+  assert.equal(result.status, 502);
+  assert.equal(cancelled, true);
+});
+
 test('captureWebsiteScreenshot: Supports a public IPv6 literal target', async () => {
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
   const mockFetch: typeof fetch = async () => new Response(jpeg, { status: 200, headers: { 'Content-Type': 'image/jpeg' } });

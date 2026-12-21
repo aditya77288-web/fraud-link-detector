@@ -120,6 +120,18 @@ export function validateImageBuffer(
 }
 
 /**
+ * Explicitly release an unread response body before returning an error response.
+ * This avoids retaining upstream sockets/streams when a provider rejects a request.
+ */
+async function cancelResponseBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // The stream may already be closed or errored; cleanup is best-effort.
+  }
+}
+
+/**
  * Reads a response body incrementally and aborts immediately if the streamed bytes
  * exceed maxBytes, preventing memory exhaustion from oversized responses.
  */
@@ -255,6 +267,7 @@ export async function captureWebsiteScreenshot(
     });
 
     if (!response.ok) {
+      await cancelResponseBody(response);
       clearTimeout(timeoutId);
       if (response.status === 429) {
         return {
@@ -356,6 +369,7 @@ export async function captureWebsiteScreenshot(
       });
 
       if (!imgRes.ok) {
+        await cancelResponseBody(imgRes);
         clearTimeout(timeoutId);
         return {
           status: 502,
