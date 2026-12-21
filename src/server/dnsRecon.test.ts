@@ -284,7 +284,12 @@ test('SSRF Protection: Rejects additional IANA non-globally-reachable IPv4 and I
 
   // IPv6 special-purpose blocks that are not globally reachable.
   for (const address of [
+    // NAT64 and 6to4 can encode private IPv4 destinations.
+    '64:ff9b::7f00:1',
+    '64:ff9b::a00:1',
     '64:ff9b:1::1',
+    '2002:7f00:1::',
+    '2002:0a00:1::',
     '100::1',
     '100:0:0:1::1',
     '2001:2::1',
