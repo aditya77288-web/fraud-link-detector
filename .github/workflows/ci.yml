@@ -65,3 +65,23 @@ jobs:
 
       - name: Build production frontend
         run: npm run build
+
+      - name: Smoke-test production server
+        run: |
+          npm start > /tmp/fraud-link-detector-production.log 2>&1 &
+          echo $! > /tmp/fraud-link-detector-production.pid
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:3000/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/fraud-link-detector-production.log
+          exit 1
+
+      - name: Stop production server
+        if: always()
+        run: |
+          if [ -f /tmp/fraud-link-detector-production.pid ]; then
+            kill "$(cat /tmp/fraud-link-detector-production.pid)" || true
+          fi
