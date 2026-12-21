@@ -490,13 +490,34 @@ export async function querySafeBrowsing(
     if (isJsonContentType(successContentType)) {
       try {
         const bytes = await readLimitedSafeBrowsingBytes(response);
-        data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as typeof data;
+        const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Invalid Safe Browsing response object');
+        }
+        const candidate = parsed as {
+          threats?: unknown;
+          cacheDuration?: unknown;
+        };
+        if (
+          (candidate.threats !== undefined &&
+            (!Array.isArray(candidate.threats) ||
+              candidate.threats.some((threat) =>
+                !threat ||
+                typeof threat !== 'object' ||
+                Array.isArray(threat) ||
+                !Array.isArray((threat as { threatTypes?: unknown }).threatTypes) ||
+                (threat as { threatTypes: unknown[] }).threatTypes.length === 0 ||
+                !(threat as { threatTypes: unknown[] }).threatTypes.every(
+                  (type) => typeof type === 'string' && type.trim().length > 0
+                )
+              ))) ||
+          (candidate.cacheDuration !== undefined && typeof candidate.cacheDuration !== 'string')
+        ) {
+          throw new Error('Invalid Safe Browsing response schema');
+        }
+        data = candidate as typeof data;
       } catch {
-        console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not valid JSON)');
-        return returnUnavailable();
-      }
-      if (!data || typeof data !== 'object') {
-        console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body was not a JSON object)');
+        console.error('Google Safe Browsing diagnostic classification [MALFORMED_JSON]: HTTP 200 (response body or schema was invalid)');
         return returnUnavailable();
       }
     } else if (isProtobufContentType(successContentType)) {
