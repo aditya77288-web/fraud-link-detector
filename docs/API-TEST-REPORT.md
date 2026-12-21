@@ -4,11 +4,11 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the five primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-GitHub Actions CI run #198 passed on main commit `5ff5567f0ce05eed2554f4099aca9e2472dd62b8`: the 322-test suite, TypeScript check, production build, and high/critical dependency audit all passed. `npm audit` reported 0 vulnerabilities.
+GitHub Actions CI run #236 passed on main commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`: 333 tests, TypeScript check, production build, and the high/critical dependency audit all passed.
 
 ```
 Total Test Suites: 15
-Latest verified CI run #198: 322 passed, 0 failed.
+Latest verified CI run #236: 333 passed, 0 failed, 0 skipped.
 TypeScript Check: passed (`tsc --noEmit`).
 Production Build: passed (`vite build`).
 ```
@@ -136,26 +136,28 @@ npm test
 ```
 
 ### Full Test Distribution
-```
-src/utils/urlParser.test.ts          - 6 tests  (PASS)
-src/utils/riskEngine.test.ts         - 9 tests  (PASS)
-src/utils/historyStorage.test.ts     - 9 tests  (PASS)
-src/server.test.ts                   - 39 tests (PASS)
-src/utils/threatStates.test.ts       - 12 tests (PASS)
-src/server/dnsRecon.test.ts          - 41 tests (PASS)
-src/server/redirectInspector.test.ts - 19 tests (PASS)
-src/utils/clipboardUrl.test.ts       - 13 tests (PASS)
-src/utils/shareTarget.test.ts        - 9 tests  (PASS)
-src/server/screenshotService.test.ts - 16 tests (PASS)
-src/utils/warningEngine.test.ts      - 22 tests (PASS)
-src/server/vercelApi.test.ts         - 20 tests (PASS)
-src/server/apiIntegration.test.ts    - 55 tests (PASS)
-src/utils/lookalikeEngine.test.ts    - 15 tests (PASS)
-src/server/threatCorrelation.test.ts - 37 tests (PASS)
-------------------------------------------------------
-Total Passed: 322 / 322 (100% Pass Rate)
-Failures: 0
-Skipped: 0
+
+The 15 test specifications executed by `npm test` are:
+
+```text
+src/utils/urlParser.test.ts
+src/utils/riskEngine.test.ts
+src/utils/historyStorage.test.ts
+src/server.test.ts
+src/utils/threatStates.test.ts
+src/server/dnsRecon.test.ts
+src/server/redirectInspector.test.ts
+src/utils/clipboardUrl.test.ts
+src/utils/shareTarget.test.ts
+src/server/screenshotService.test.ts
+src/utils/warningEngine.test.ts
+src/server/vercelApi.test.ts
+src/server/apiIntegration.test.ts
+src/utils/lookalikeEngine.test.ts
+src/server/threatCorrelation.test.ts
+
+Latest verified CI run #236 (commit 9d7707ebe7d83fcf853807e68e2deab95e740fdc):
+333 passed, 0 failed, 0 skipped.
 ```
 
 ---
