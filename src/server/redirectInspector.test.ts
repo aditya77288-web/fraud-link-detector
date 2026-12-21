@@ -6,7 +6,16 @@ import {
   stripCredentials,
   HttpRequester,
 } from './redirectInspector.js';
-import { DnsResolverInterface } from './dnsRecon.js';
+import { DnsResolverInterface, ipMatches } from './dnsRecon.js';
+
+
+// Redirect requester peer-address verification uses the same normalization for IPv4-mapped sockets.
+test('Redirect Inspector: Pinned peer address verification rejects socket address mismatches', () => {
+  assert.equal(ipMatches('93.184.216.34', '93.184.216.34'), true);
+  assert.equal(ipMatches('::ffff:93.184.216.34', '93.184.216.34'), true);
+  assert.equal(ipMatches('127.0.0.1', '93.184.216.34'), false);
+  assert.equal(ipMatches(undefined, '93.184.216.34'), false);
+});
 
 // Safe mock public resolver
 function createMockDns(records: Record<string, { v4?: string[]; v6?: string[] }>): DnsResolverInterface {

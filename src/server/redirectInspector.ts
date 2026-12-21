@@ -12,6 +12,7 @@ import {
   isSpecialUseHostname,
   isIpv4,
   isIpv6,
+  ipMatches,
   DnsResolverInterface,
   defaultDnsResolver,
 } from './dnsRecon.js';
@@ -96,6 +97,15 @@ export const defaultHttpRequester: HttpRequester = (
     }
 
     const req = client.request(requestOptions, (res) => {
+      const remoteAddress = res.socket?.remoteAddress;
+      if (!ipMatches(remoteAddress, pinnedIp)) {
+        settled = true;
+        res.destroy();
+        req.destroy();
+        reject(new Error('Connection security error: redirect inspection socket did not connect to the validated IP address.'));
+        return;
+      }
+
       const durationMs = Date.now() - startTime;
       const statusCode = res.statusCode || 0;
       const statusText = res.statusMessage || '';
