@@ -555,39 +555,23 @@ export function analyzeBrandImpersonation(
   }
 
   // 5. STEP 5: Suspicious Hyphenation & Brand Keyword Coupling
-  // E.g. paypal-security.com, apple-login.net, chase-online.org
+  // E.g. paypal-security.com, apple-login.net, chase-online.org,
+  //      micros0ft-support.com, paypa1-security.example, rnicrosoft-verify.com
   const hyphenTokens = baseLabel.split('-').filter(Boolean);
+  const baseLabelVariants = getVisualSubstitutionVariants(baseLabel);
   for (const brand of CURATED_BRANDS) {
     for (const key of brand.brandKeys) {
-      // Hyphenated domain containing the brand token
-      const hasExactHyphenToken = hyphenTokens.includes(key);
-      if (hasExactHyphenToken && hyphenTokens.length > 1) {
-        return {
-          status: 'Possible Brand Impersonation',
-          suspectedBrand: brand.name,
-          officialDomain: brand.primaryDomain,
-          observedDomain: hostname,
-          registrableDomain,
-          subdomainPart,
-          reasons: [
-            `Suspicious hyphenated brand lure: domain '${registrableDomain}' pairs brand token '${key}' (${brand.name}) with secondary keywords.`,
-            `Official legitimate destination is '${brand.primaryDomain}'.`,
-          ],
-          recommendedAction:
-            `Verify sender through an official channel before proceeding. Attackers routinely register hyphenated brand combinations to mimic legitimate security or account portals.`,
-          confidence: 'suspicious',
-          isLegitimateOfficial: false,
-        };
-      }
+      // Hyphenated domain containing the brand token (exact or visual substitution)
+      if (hyphenTokens.length > 1) {
+        const hasExactHyphenToken = hyphenTokens.includes(key);
+        const substitutedToken = !hasExactHyphenToken
+          ? hyphenTokens.find(
+              (token) =>
+                token !== key && getVisualSubstitutionVariants(token).includes(key)
+            )
+          : undefined;
 
-      // Brand token concatenated with phishing affix keywords (e.g. paypallogin, appleverify)
-      for (const affix of PHISHING_AFFIXES) {
-        if (
-          baseLabel === `${key}${affix}` ||
-          baseLabel === `${affix}${key}` ||
-          baseLabel === `${key}-${affix}` ||
-          baseLabel === `${affix}-${key}`
-        ) {
+        if (hasExactHyphenToken || substitutedToken) {
           return {
             status: 'Possible Brand Impersonation',
             suspectedBrand: brand.name,
@@ -596,7 +580,43 @@ export function analyzeBrandImpersonation(
             registrableDomain,
             subdomainPart,
             reasons: [
-              `Deceptive brand keyword combination: domain '${baseLabel}' pairs '${brand.name}' with '${affix}'.`,
+              substitutedToken
+                ? `Suspicious hyphenated brand lure with character substitution: domain '${registrableDomain}' combines substituted token '${substitutedToken}' (mimicking '${key}' for ${brand.name}) with secondary keywords.`
+                : `Suspicious hyphenated brand lure: domain '${registrableDomain}' pairs brand token '${key}' (${brand.name}) with secondary keywords.`,
+              `Official legitimate destination is '${brand.primaryDomain}'.`,
+            ],
+            recommendedAction:
+              `Verify sender through an official channel before proceeding. Attackers routinely register hyphenated brand combinations to mimic legitimate security or account portals.`,
+            confidence: 'suspicious',
+            isLegitimateOfficial: false,
+          };
+        }
+      }
+
+      // Brand token concatenated or hyphen-paired with phishing affix keywords (e.g. paypallogin, paypa1login, appleverify)
+      for (const affix of PHISHING_AFFIXES) {
+        const candidates = [
+          `${key}${affix}`,
+          `${affix}${key}`,
+          `${key}-${affix}`,
+          `${affix}-${key}`,
+        ];
+        const matchedVariant = baseLabelVariants.find((variant) =>
+          candidates.includes(variant)
+        );
+        if (matchedVariant) {
+          const usedSubstitution = !candidates.includes(baseLabel);
+          return {
+            status: 'Possible Brand Impersonation',
+            suspectedBrand: brand.name,
+            officialDomain: brand.primaryDomain,
+            observedDomain: hostname,
+            registrableDomain,
+            subdomainPart,
+            reasons: [
+              usedSubstitution
+                ? `Deceptive brand keyword combination with character substitution: domain '${baseLabel}' visually mimics '${brand.name}' paired with '${affix}'.`
+                : `Deceptive brand keyword combination: domain '${baseLabel}' pairs '${brand.name}' with '${affix}'.`,
               `Official legitimate destination is '${brand.primaryDomain}'.`,
             ],
             recommendedAction:

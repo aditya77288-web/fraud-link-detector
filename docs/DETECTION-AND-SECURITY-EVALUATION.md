@@ -1,7 +1,7 @@
 # Detection Evaluation & Security Verification Record
 
 **Date:** 2026-12-23
-**Status:** Local code, regression tests, and documentation updated. No new Git commit hash or GitHub Actions CI run exists yet because this environment has no `.git` metadata or remote CI access.
+**Status:** Local remediation changes (`package-lock.json` sync, malformed URL redaction, RDAP `INVALID_REDIRECT_URL` log sanitization, leetspeak+hyphen lookalike detection) are **verified locally only** (no `.git` directory or push access in this environment). On GitHub Actions `main`: CI #238 (`41d356a6`) passed, CI #239 (`9150d1a7`) failed `npm ci` due to `@rolldown/binding-*` lockfile drift, and CI #240 (`ccdaa2db`, Dependabot dev-dependency update) passed.
 
 ---
 
@@ -42,18 +42,22 @@
 
 Executed via `npx tsx scripts/evaluate-detection.ts` against `SYNTHETIC_EVALUATION_DATASET` in `src/utils/detectionEvaluation.ts` (**60 safe, synthetic URLs**: 30 benign, 30 malicious-pattern; no live malicious URLs, no external API/DNS/RDAP calls).
 
-### Results Summary
+### Results Summary (Post-Remediation, 2026-12-23)
 
-| Threshold | TP | FP | TN | FN | Precision | Recall | F1 | Accuracy |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Medium+ (`>= 30`)** | 26 | 0 | 30 | 4 | 100.0% | 86.7% | 92.9% | 93.3% |
-| **High (`>= 60`)** | 14 | 0 | 30 | 16 | 100.0% | 46.7% | 63.6% | 73.3% |
+| Threshold | TP | FP | TN | FN | Precision | Recall | F1 | Accuracy | Change vs. Initial Baseline |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| **Medium+ (`>= 30`)** | 27 | 0 | 30 | 3 | 100.0% | 90.0% | 94.7% | 95.0% | `+1 TP, -1 FN` (`M-08` `20 → 45`) |
+| **High (`>= 60`)** | 16 | 0 | 30 | 14 | 100.0% | 53.3% | 69.6% | 76.7% | `+2 TP, -2 FN` (`M-06`/`M-07` `35 → 60`) |
+
+*(Initial pre-remediation baseline: `Medium+`: `TP=26, FP=0, TN=30, FN=4, P=100.0%, R=86.7%, F1=92.9%, A=93.3%`; `High`: `TP=14, FP=0, TN=30, FN=16, P=100.0%, R=46.7%, F1=63.6%, A=73.3%`.)*
 
 ### Observed False Negatives at `Medium+ (>= 30)`
-1. **`M-08` (`https://micros0ft-support.com/account/verify`, score `20`, Low, rules `[7]`):** Combining character substitution (`0/o`) with a hyphenated brand suffix (`-support`) did not trigger Rule 11. (Same Rule 11 miss occurred on `M-06` and `M-07`, though HTTP+path pushed them to `35`.)
-2. **`M-26` (`https://paypa1.com/`, score `25`, Low, rules `[11]`):** Single-signal leetspeak alone stays below `30` by design.
-3. **`M-27` (`https://bit.ly/3xSampleNotice`, score `20`, Low, rules `[6]`):** Bare HTTPS URL shortener without lure path/query cues stays below `30` until redirect inspection or threat feeds run.
-4. **`M-30` (`https://clean-domain.example/news/article-1`, score `0`, Low, rules `[]`):** Representative compromised legitimate host with no structural cues (inherent limitation of offline URL heuristics).
+1. **`M-26` (`https://paypa1.com/`, score `25`, Low, rules `[11]`):** Single-signal leetspeak alone stays below `30` by design.
+2. **`M-27` (`https://bit.ly/3xSampleNotice`, score `20`, Low, rules `[6]`):** Bare HTTPS URL shortener without lure path/query cues stays below `30` until redirect inspection or threat feeds run.
+3. **`M-30` (`https://clean-domain.example/news/article-1`, score `0`, Low, rules `[]`):** Representative compromised legitimate host with no structural cues (inherent limitation of offline URL heuristics).
+
+### Fixed Lookalike Gap (`lookalikeEngine.ts` Step 5)
+- Visual substitution variants (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`, `5/s`, `@/a`, `3/e`) are now evaluated on hyphenated domain tokens and concatenated/hyphenated phishing-affix combinations, catching `micros0ft-support.com`, `paypa1-security.example`, `rnicrosoft-verify.com`, and `paypa1login.com` without flagging unrelated hyphenated domains (`acme-gardening-tools.org`, `microstrategy-blog.com`, `appletree-shop.com`, `0range-support.com`).
 
 ### Risk-Scoring Consistency Checks (`src/utils/detectionEvaluation.test.ts`)
 - Determinism / idempotency across repeated calls verified.
@@ -74,11 +78,13 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 - **Recommended product decision (not silently changed):** Retain manual Clear History as default for single-user devices, and consider adding an optional **30-day automatic TTL expiry** (evicting entries where `Date.now() - item.timestamp > 30 * 86400 * 1000` inside `loadScanHistory()` and documenting it in the UI) — or a **7-day default** if the app targets shared/kiosk environments. Requires explicit owner confirmation before changing retention behavior.
 
 ### 10. Redaction Regression Hardening (`SEC-004`)
-- Enhanced `redactSensitiveUrl()` in `src/utils/historyStorage.ts` to additionally cover:
+- Enhanced `redactSensitiveUrl()` in `src/utils/historyStorage.ts` (both standard `URL` and malformed-URL fallback paths) to additionally cover:
+  - Authority credentials (`user:pass@` and `scheme://user@`) and sensitive path segments (`/reset/...`, `/verify/...`, token-like/JWT/prefixed path values).
   - Standard Base64 tokens containing `+`, `/`, `=` under arbitrary/unknown parameter names (length `>= 32`).
   - Hex tokens (`>= 32` chars) under arbitrary parameter names.
   - Prefixed credential-like tokens (`sk_live_`, `sk_test_`, `pk_live_`, `pk_test_`, `ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_`, `xox*`, `AKIA`, `AIza`, JWT prefixes) under arbitrary parameter names.
-  - URL hash fragment secrets (`#access_token=...`, `#id_token=...`, standalone opaque fragment tokens) and malformed URL fragment fallbacks, while preserving ordinary anchors (`#getting-started`) and short benign parameters (`lang=en`, `tab=overview`).
+  - URL hash fragment secrets (`#access_token=...`, `#id_token=...`, standalone opaque fragment tokens) while preserving ordinary anchors (`#getting-started`) and short benign parameters (`lang=en`, `tab=overview`, `page=2`).
+- **RDAP log hygiene (`src/server/dnsRecon.ts`):** `INVALID_REDIRECT_URL` now logs `(redirect location omitted)` instead of raw untrusted `Location` header values, verified by a secret-bearing regression test in `src/server/dnsRecon.test.ts`.
 - **Residual limitation:** Short, arbitrary, unprefixed secret words under non-standard parameter names cannot be universally detected without breaking benign query values.
 
 ### 11. Live Third-Party Provider Compatibility (`TEST-001`)
@@ -98,8 +104,11 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 | CI run #146 (`6d9c9086`) | 317 | 15 | `ISSUES.md` historical log |
 | CI run #159 (`94b21d8d`) | 318 | 15 | `ISSUES.md` historical log |
 | CI run #188 / #193 / #198 (`029207d1` / `5ff5567f`) | 322 | 15 | `ISSUES.md` / `PROJECT-CASE-STUDY.md` prior baseline |
-| CI run #236 (`9d7707eb`) | 333 | 15 | `README.md` / `docs/API-TEST-REPORT.md` last recorded CI run |
-| **Current local workspace (uncommitted)** | **342** | **16** | `npm test` executed 2026-12-23 (+2 `TRUST_PROXY`, +4 redaction, +3 detection evaluation); plus `src/utils/defang.test.ts` (4 tests, separate command) |
+| CI run #236 (`9d7707eb`) | 333 | 15 | `README.md` / `docs/API-TEST-REPORT.md` prior CI baseline |
+| CI run #238 (`41d356a6`) | Passed | 15 | GitHub Actions `main` (docs reconciliation PR #36) |
+| CI run #239 (`9150d1a7`) | Failed (`npm ci`) | — | `@rolldown/binding-*` lockfile drift (`1.3.4` vs `1.5.1`) |
+| CI run #240 (`ccdaa2db`) | Passed | 15 | GitHub Actions `main` (Dependabot dev-dependency update) |
+| **Current local workspace (uncommitted)** | **344** | **16** | `npm ci`, `npm test`, `npm run lint` (`tsc --noEmit`), `npm run build`, `npm audit --audit-level=high` (0 vulns) passed 2026-12-23 (+1 malformed-URL redaction, +1 RDAP log redaction vs 342); plus `src/utils/defang.test.ts` (4 tests) |
 
 ### TypeScript Checking vs. Linting Clarification
 - `npm run lint` executes **`tsc --noEmit`** (static TypeScript type checking only).

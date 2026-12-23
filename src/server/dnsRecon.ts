@@ -956,7 +956,7 @@ export async function performRdapLookup(
         currentUrl = nextUrl.href;
         continue;
       } catch {
-        console.error(`RDAP diagnostic classification [INVALID_REDIRECT_URL]: endpoint host ${endpointHostname}, Location: ${location}`);
+        console.error(`RDAP diagnostic classification [INVALID_REDIRECT_URL]: endpoint host ${endpointHostname} (redirect location omitted)`);
         return {
           status: 'error',
           message: 'RDAP server returned invalid redirect location.',

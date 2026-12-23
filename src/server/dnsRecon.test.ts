@@ -882,6 +882,49 @@ test('DNS Pinning: Fails closed on RDAP host DNS resolution error (ENOTFOUND / n
   assert.ok(result.message?.includes('network or DNS failure') || result.message?.includes('DNS resolution failed'));
 });
 
+// 34. RDAP Logging: INVALID_REDIRECT_URL must not log raw untrusted Location header secrets
+test('RDAP Logging: INVALID_REDIRECT_URL omits raw Location header, credentials, and tokens from logs', async () => {
+  const secretUser = 'rdap-log-user';
+  const secretPass = 'rdap-log-secret-pass';
+  const secretToken = 'rdap-secret-token-abcdef1234567890';
+  const maliciousLocation = `https://[invalid-ipv6/${secretUser}:${secretPass}@?token=${secretToken}`;
 
+  const loggedMessages: string[] = [];
+  const originalConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    loggedMessages.push(args.map((a) => String(a)).join(' '));
+  };
 
+  const invalidRedirectFetch: typeof fetch = async () =>
+    new Response(null, {
+      status: 302,
+      headers: { Location: maliciousLocation },
+    });
 
+  const publicResolver: DnsResolverInterface = {
+    resolve4: async () => ['93.184.215.14'],
+    resolve6: async () => [],
+    resolveMx: async () => [],
+  };
+
+  try {
+    const result = await performRdapLookup('example.com', invalidRedirectFetch, publicResolver);
+    assert.equal(result.status, 'error');
+    assert.ok(result.message?.includes('invalid redirect location'));
+
+    const combinedLogs = loggedMessages.join('\n');
+    assert.ok(
+      combinedLogs.includes('[INVALID_REDIRECT_URL]'),
+      'Expected INVALID_REDIRECT_URL diagnostic classification to be preserved'
+    );
+    assert.ok(
+      combinedLogs.includes('(redirect location omitted)'),
+      'Expected explicit omission marker in log message'
+    );
+    for (const secret of [maliciousLocation, secretUser, secretPass, secretToken]) {
+      assert.ok(!combinedLogs.includes(secret), `Sensitive redirect value leaked into logs: ${secret}`);
+    }
+  } finally {
+    console.error = originalConsoleError;
+  }
+});

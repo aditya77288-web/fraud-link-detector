@@ -4,16 +4,18 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the five primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-GitHub Actions CI run #236 (last recorded remote run) passed on main commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`: 333 tests (15 suites), TypeScript check (`tsc --noEmit`), production build, and the high/critical dependency audit all passed.
+GitHub Actions CI status on `main`: CI #236 (`9d7707eb`) and CI #238 (`41d356a6`) passed; CI #239 (`9150d1a7`) failed during `npm ci` due to `@rolldown/binding-*` lockfile drift (resolved locally in `package-lock.json`); CI #240 (`ccdaa2db`, Dependabot dev-dependency update) passed.
 
-Current local workspace verification (2026-12-23, uncommitted — no `.git` or remote CI access in this container):
+Current local workspace verification (2026-12-23, uncommitted — no `.git` or push access in this container):
 
 ```
 Total Test Suites in npm test: 16 (+ 1 standalone utility spec: src/utils/defang.test.ts, 4 tests)
-Last recorded CI run #236:     333 passed, 0 failed, 0 skipped (15 suites).
-Current local npm test run:    342 passed, 0 failed, 0 skipped (16 suites).
+Clean Install (npm ci):        passed (146 packages added, 0 flags).
+Current local npm test run:    344 passed, 0 failed, 0 skipped (16 suites).
+Standalone defang.test.ts:     4 passed, 0 failed.
 TypeScript Check (npm run lint): passed (`tsc --noEmit`; no standalone ESLint configured).
 Production Build (npm run build): passed (`vite build`).
+Dependency Audit (high+):      0 vulnerabilities (`npm audit --audit-level=high`).
 ```
 
 ---
