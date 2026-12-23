@@ -94,20 +94,32 @@ export function redactSensitiveUrl(urlStr: string): string {
     parsed.pathname = pathSegments.join('/');
 
     // 3. Redact sensitive query parameters
+    const isSensitiveParamName = (key: string): boolean => {
+      const lowerKey = key.toLowerCase();
+      return (
+        SENSITIVE_PARAM_KEYS.has(lowerKey) ||
+        Array.from(SENSITIVE_PARAM_KEYS).some((sensitive) => lowerKey.includes(sensitive))
+      );
+    };
+
+    const isLikelyOpaqueSecret = (val: string): boolean => {
+      const trimmed = val.trim();
+      if (!trimmed) return false;
+      const isPrefixedToken =
+        /^(?:sk_(?:live|test)_[a-zA-Z0-9]{12,}|pk_(?:live|test)_[a-zA-Z0-9]{12,}|gh[pousr]_[a-zA-Z0-9]{20,}|xox[baprs]-[a-zA-Z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]*)?)$/.test(trimmed);
+      const isJwt = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(trimmed);
+      const isLongToken =
+        trimmed.length >= 32 &&
+        (/^[a-zA-Z0-9_+/=-]+$/.test(trimmed) || isJwt);
+      const isHexToken = trimmed.length >= 32 && /^[0-9a-fA-F]+$/.test(trimmed);
+      return isPrefixedToken || (isJwt && trimmed.length >= 24) || isLongToken || isHexToken;
+    };
+
     let hasModifiedParams = false;
     const newParams = new URLSearchParams();
 
     parsed.searchParams.forEach((val, key) => {
-      const lowerKey = key.toLowerCase();
-      const isSensitiveKey =
-        SENSITIVE_PARAM_KEYS.has(lowerKey) ||
-        Array.from(SENSITIVE_PARAM_KEYS).some((sensitive) => lowerKey.includes(sensitive));
-
-      // Also redact long opaque URL-safe values, JWTs, and hex tokens.
-      const isLikelyTokenValue =
-        val.length >= 32 && (/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(val) || /^[a-zA-Z0-9_-]+$/.test(val));
-
-      if (isSensitiveKey || isLikelyTokenValue) {
+      if (isSensitiveParamName(key) || isLikelyOpaqueSecret(val)) {
         newParams.append(key, '[REDACTED]');
         hasModifiedParams = true;
       } else {
@@ -119,10 +131,36 @@ export function redactSensitiveUrl(urlStr: string): string {
       parsed.search = newParams.toString();
     }
 
+    // 4. Redact secrets inside URL hash fragments (e.g. OAuth implicit-flow #access_token=...)
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawFragment = parsed.hash.slice(1);
+      if (rawFragment.includes('=')) {
+        const fragmentParams = new URLSearchParams(rawFragment);
+        let modifiedFragment = false;
+        const sanitizedFragment = new URLSearchParams();
+        fragmentParams.forEach((val, key) => {
+          if (isSensitiveParamName(key) || isLikelyOpaqueSecret(val)) {
+            sanitizedFragment.append(key, '[REDACTED]');
+            modifiedFragment = true;
+          } else {
+            sanitizedFragment.append(key, val);
+          }
+        });
+        if (modifiedFragment) {
+          parsed.hash = sanitizedFragment.toString();
+        }
+      } else if (isLikelyOpaqueSecret(rawFragment)) {
+        parsed.hash = '[REDACTED]';
+      }
+    }
+
     return parsed.href;
   } catch {
-    // If not a standard URL, fallback to regex-based query masking
-    return urlStr.replace(/([?&](?:token|pass|auth|key|secret|code|sig|jwt|ticket|nonce|verification|magic|state|samlrequest|samlresponse|assertion)=)[^&#]*/gi, '$1[REDACTED]');
+    // If not a standard URL, fallback to regex-based query and fragment masking
+    return urlStr.replace(
+      /([?&#](?:token|access_token|id_token|refresh_token|pass|password|auth|key|api_key|secret|code|sig|signature|jwt|ticket|nonce|verification|magic|state|samlrequest|samlresponse|assertion)=)[^&#]*/gi,
+      '$1[REDACTED]'
+    );
   }
 }
 

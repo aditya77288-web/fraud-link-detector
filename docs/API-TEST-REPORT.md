@@ -4,13 +4,16 @@
 
 This report documents the design, implementation, and execution results of comprehensive backend integration tests for the **Fraud Link Detector** application. The test suite verifies the five primary server endpoints against edge cases, malicious payloads, protocol violations, SSRF vectors, DNS rebinding attacks, external API failures, and upstream timeouts.
 
-GitHub Actions CI run #236 passed on main commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`: 333 tests, TypeScript check, production build, and the high/critical dependency audit all passed.
+GitHub Actions CI run #236 (last recorded remote run) passed on main commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`: 333 tests (15 suites), TypeScript check (`tsc --noEmit`), production build, and the high/critical dependency audit all passed.
+
+Current local workspace verification (2026-12-23, uncommitted — no `.git` or remote CI access in this container):
 
 ```
-Total Test Suites: 15
-Latest verified CI run #236: 333 passed, 0 failed, 0 skipped.
-TypeScript Check: passed (`tsc --noEmit`).
-Production Build: passed (`vite build`).
+Total Test Suites in npm test: 16 (+ 1 standalone utility spec: src/utils/defang.test.ts, 4 tests)
+Last recorded CI run #236:     333 passed, 0 failed, 0 skipped (15 suites).
+Current local npm test run:    342 passed, 0 failed, 0 skipped (16 suites).
+TypeScript Check (npm run lint): passed (`tsc --noEmit`; no standalone ESLint configured).
+Production Build (npm run build): passed (`vite build`).
 ```
 
 ---
@@ -137,7 +140,7 @@ npm test
 
 ### Full Test Distribution
 
-The 15 test specifications executed by `npm test` are:
+The 16 test specifications executed by `npm test` are:
 
 ```text
 src/utils/urlParser.test.ts
@@ -155,16 +158,23 @@ src/server/vercelApi.test.ts
 src/server/apiIntegration.test.ts
 src/utils/lookalikeEngine.test.ts
 src/server/threatCorrelation.test.ts
+src/utils/detectionEvaluation.test.ts
 
-Latest verified CI run #236 (commit 9d7707ebe7d83fcf853807e68e2deab95e740fdc):
+Last recorded CI run #236 (commit 9d7707ebe7d83fcf853807e68e2deab95e740fdc, 15 suites):
 333 passed, 0 failed, 0 skipped.
+
+Current local workspace (2026-12-23, uncommitted, 16 suites):
+342 passed, 0 failed, 0 skipped.
+(Standalone spec src/utils/defang.test.ts also passes 4/4 outside npm test.)
 ```
 
 ---
 
 ## 7. Build and Verification Evidence
 
-### TypeScript Typecheck (`tsc --noEmit`)
+### TypeScript Typecheck (`tsc --noEmit`) — No Standalone ESLint
+Note: The `lint` script in `package.json` invokes `tsc --noEmit` for static TypeScript type checking only. This repository does not configure ESLint or a separate style linter.
+
 ```bash
 $ npm run lint
 > fraud-link-detector@1.0.0 lint
