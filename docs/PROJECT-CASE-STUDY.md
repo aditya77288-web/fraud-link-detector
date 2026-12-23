@@ -155,14 +155,17 @@ The project uses request validation, timeouts, rate limiting, redirect-hop limit
 
 ## 6. Verification and Testing
 
-The latest verified project checkpoint is GitHub Actions CI run #188 on commit `029207d1b2867dfee4b848d29e3b1c3d678005fc`: **322 automated tests passed across 15 test specifications**, with TypeScript checking and production build also passing. The production smoke workflow run #7 passed all 10 checks.
+The latest recorded GitHub Actions checkpoint is CI run #236 on `main` commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`: **333 automated tests passed across 15 test specifications**, with TypeScript checking (`tsc --noEmit`), production build, and dependency audit passing. (Earlier milestone CI run #188 passed 322 tests on commit `029207d1b2867dfee4b848d29e3b1c3d678005fc`.)
+
+Current local verification (2026-12-23, uncommitted): **342 tests passed across 16 suites** in `npm test` (plus 4 standalone tests in `src/utils/defang.test.ts`). See [`DETECTION-AND-SECURITY-EVALUATION.md`](DETECTION-AND-SECURITY-EVALUATION.md) for the synthetic 60-URL heuristic evaluation metrics, false positives/negatives, `TRUST_PROXY` verification, and redaction hardening.
 
 The test suite covers areas including:
 - URL parsing, normalization, and heuristic scoring
 - Brand impersonation, lookalike domains, and Unicode homograph detection
+- Synthetic benign/malicious URL heuristic evaluation and risk-scoring consistency invariants
 - Multi-source threat intelligence correlation, consensus resolution, and provider timeout isolation
-- Browser-local scan history and sensitive-value redaction
-- API route behavior and threat-intelligence states
+- Browser-local scan history and sensitive-value redaction (including unknown Base64/hex/prefixed tokens and URL fragments)
+- API route behavior, `TRUST_PROXY` client-IP resolution, and threat-intelligence states
 - DNS and RDAP processing, timeouts, and response-size limits
 - Redirect behavior, SSRF defenses, and connection-pinning logic
 - Clipboard and Web Share Target parsing
@@ -170,7 +173,7 @@ The test suite covers areas including:
 - Scam-awareness warning classifications
 - Vercel serverless API routing
 
-Re-run the checks from the repository root before publishing a new release:
+Re-run the checks from the repository root before publishing a new release (`npm run lint` runs **`tsc --noEmit`** TypeScript type checking only; no standalone ESLint is configured):
 
 ```bash
 npm ci
@@ -240,6 +243,7 @@ This project brings together practical topics from web application development a
 - **Source code:** https://github.com/aditya77288-web/fraud-link-detector
 - **Live application:** https://fraud-link-detector-phi.vercel.app
 - **Architecture notes:** [ARCHITECTURE.md](ARCHITECTURE.md)
+- **Detection & security evaluation:** [DETECTION-AND-SECURITY-EVALUATION.md](DETECTION-AND-SECURITY-EVALUATION.md)
 - **Safe demo instructions:** [DEMO.md](DEMO.md)
 - **Security reporting:** [SECURITY.md](../SECURITY.md)
 - **Root README:** [README.md](../README.md)

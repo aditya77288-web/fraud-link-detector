@@ -13,6 +13,17 @@ const isProduction = process.env.NODE_ENV === 'production';
 // Vite Middleware or Static Production Serving for standalone/local execution
 async function setupFrontend() {
   if (!isProduction) {
+    // Allow AI Studio preview iframe (governed by proxy frame-ancestors CSP)
+    // while keeping X-Frame-Options: SAMEORIGIN on /api/* and in production.
+    if (process.env.NG_ALLOWED_HOSTS) {
+      app.use((req: Request, res: Response, next) => {
+        if (!req.path.startsWith('/api')) {
+          res.removeHeader('X-Frame-Options');
+        }
+        next();
+      });
+    }
+
     // Development mode: Attach Vite as middleware for instant compilation
     const { createServer } = await import('vite');
     const vite = await createServer({

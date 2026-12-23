@@ -1,9 +1,9 @@
 # Fraud Link Detector
 
 [![CI](https://github.com/aditya77288-web/fraud-link-detector/actions/workflows/ci.yml/badge.svg)](https://github.com/aditya77288-web/fraud-link-detector/actions/workflows/ci.yml)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.x-blue.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19.0-61dafb.svg)](https://react.dev/)
-[![Express](https://img.shields.io/badge/Express-4.21-lightgrey.svg)](https://expressjs.com/)
+[![Express](https://img.shields.io/badge/Express-5.3-lightgrey.svg)](https://expressjs.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A full-stack cybersecurity portfolio project for investigating suspicious links, deceptive URLs, and potential phishing lures. **Fraud Link Detector** combines client-side deterministic URL heuristics with server-side reconnaissance—including optional Google Safe Browsing intelligence, DNS and RDAP telemetry, an SSRF-conscious HTTP redirect inspector, an evidence-based Scam Awareness Warning Engine, and an on-demand cloud screenshot preview. The project emphasizes transparent findings, privacy disclosures, defensive network controls, and testable security behavior.
@@ -54,7 +54,7 @@ A full-stack cybersecurity portfolio project for investigating suspicious links,
 
 **Project status:** Active development. This is an investigative aid, not a replacement for endpoint protection, a browser security product, or a professional security assessment. The project has not received an independent third-party security audit.
 
-**Documentation:** [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+**Documentation:** [Architecture](docs/ARCHITECTURE.md) · [Detection & Security Evaluation](docs/DETECTION-AND-SECURITY-EVALUATION.md) · [API Test Report](docs/API-TEST-REPORT.md) · [Issue Register](ISSUES.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
 ---
 
@@ -91,7 +91,7 @@ Fraud Link Detector is designed as a hybrid client-server application:
       POST /api/threat-check    POST /api/recon     POST /api/redirect-chain
                  │                   │                   │
 ┌────────────────▼───────────────────▼───────────────────▼───────────────┐
-│                    BACKEND LAYER (Express 4 on Node.js)                │
+│                    BACKEND LAYER (Express 5 on Node.js)                │
 │  - Upstash shared rate limiting when configured; bounded local fallback │
 │  - Strict input validation & URL normalization                         │
 │  - Strips credentials from target authority prior to upstream dispatch │
@@ -114,7 +114,7 @@ For a maintained data-flow diagram and component boundaries, see [docs/ARCHITECT
 
 ### Technology Stack
 - **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS, Lucide React icons, Motion
-- **Backend**: Node.js, Express 4, `tsx` TypeScript runtime
+- **Backend**: Node.js, Express 5, `tsx` TypeScript runtime
 - **Testing**: Native Node.js test runner (`node:test`), assertions via `node:assert/strict`
 - **Networking**: `node:dns/promises`, `node:http`, `node:https`, Node custom agent socket lookups
 
@@ -145,7 +145,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
 - [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
-- [x] **Automated Test Suite**: 333 automated unit and integration tests across 15 test suites covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, SSRF bypasses, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
+- [x] **Automated Test Suite**: 333 automated tests across 15 specifications in the latest recorded CI run (#236, commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`); **342 tests across 16 specifications** in the current uncommitted local workspace (plus 4 standalone tests in `src/utils/defang.test.ts`), covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, synthetic detection evaluation metrics, SSRF bypasses, `TRUST_PROXY` client-IP handling, unknown-token and fragment redaction, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
 
 ### 2. Partially Implemented Features
 
@@ -345,7 +345,7 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (all 333 tests)
+# Execute the complete automated test suite (342 tests locally; 333 in CI #236)
 npm test
 
 # Run backend API integration tests (including Safe Browsing and Threat Correlation)
@@ -625,8 +625,8 @@ npm run start
 - `npm run dev`: Starts the local development server with Vite middleware (`tsx server.ts`).
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
-- `npm run lint`: Performs TypeScript type checking (`tsc --noEmit`).
-- `npm test`: Runs all 333 automated unit and integration test cases across 15 test specifications (`tsx --test ...`).
+- `npm run lint`: Runs TypeScript static type checking only (`tsc --noEmit`). No standalone ESLint configuration is currently installed.
+- `npm test`: Runs automated unit and integration tests via `tsx --test` (**342 tests across 16 specifications** in the current local workspace; 333 across 15 in recorded CI #236).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -694,19 +694,22 @@ The project includes an automated test suite leveraging Node.js's native test ru
 # Run all automated tests
 npm test
 
-# Run TypeScript type verification
+# Run TypeScript type checking (tsc --noEmit; no standalone ESLint configured)
 npm run lint
+
+# Run the synthetic detection evaluation script (60 labelled safe URLs)
+npx tsx scripts/evaluate-detection.ts
 
 # Execute production build verification
 npm run build
 ```
 
 ### Verified Test Suite Summary
-The latest verified CI run (#236, commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`) passed **333 test cases across 15 dedicated test specifications**, with 0 failures and 0 skipped. The CI workflow runs the complete suite on each push and pull request; use the CI status badge above as the current pass/fail source:
+The latest recorded remote CI run (#236, commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`) passed **333 test cases across 15 dedicated test specifications**, with 0 failures and 0 skipped. The current uncommitted local workspace passes **342 test cases across 16 test specifications** in `npm test` (plus 4 standalone tests in `src/utils/defang.test.ts`). See [docs/DETECTION-AND-SECURITY-EVALUATION.md](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the historical test-count reconciliation table and evaluation metrics. Use the CI status badge above as the pass/fail source for committed runs:
 - `src/utils/urlParser.test.ts`: RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts`: Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
-- `src/utils/historyStorage.test.ts`: Local storage persistence, LRU bounds, token and credential redaction.
-- `src/server.test.ts`: Express rate limiter, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
+- `src/utils/historyStorage.test.ts`: Local storage persistence, storage-blocked fallbacks, LRU bounds, credential/token redaction (including unknown parameter Base64/hex/prefixed tokens, URL hash fragments, and malformed URL fragments).
+- `src/server.test.ts`: Express rate limiter, `TRUST_PROXY` client-IP extraction and spoofed `X-Forwarded-For` handling, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
 - `src/utils/threatStates.test.ts`: Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
 - `src/server/dnsRecon.test.ts`: Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
 - `src/server/redirectInspector.test.ts`: Multi-hop redirect limits, protocol downgrade alerts, SSRF defenses, loopback blocks, and connection pinning.
@@ -718,6 +721,7 @@ The latest verified CI run (#236, commit `9d7707ebe7d83fcf853807e68e2deab95e740f
 - `src/server/apiIntegration.test.ts`: Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.
 - `src/utils/lookalikeEngine.test.ts`: Brand impersonation, typosquatting (Damerau-Levenshtein), visual character substitutions (0/o, 1/l, rn/m), misleading subdomains, suspicious hyphenation, RFC 3492 Punycode decoding, mixed-script homoglyphs, non-Latin IDN false-positive exemptions, and Rule 11 risk scoring integration.
 - `src/server/threatCorrelation.test.ts`: Multi-source threat correlation engine, URLhaus (abuse.ch) adapter, Google Safe Browsing v5 adapter, PhishTank community feed adapter, consensus resolution, conflicting intelligence detection, provider timeout isolation, infrastructure correlation (newly registered domains, ultra-recent domains <= 7 days, NXDOMAIN, direct numeric IPs), score boundary invariants, and POST /api/threat-intel HTTP endpoint integration.
+- `src/utils/detectionEvaluation.test.ts`: Labelled 60-URL synthetic evaluation dataset balance/bounds, confusion-matrix and precision/recall/F1 calculations, threshold monotonicity, and risk-scoring consistency (determinism, band mapping, Rule 9+11 cap, official brand exemptions).
 
 ---
 
@@ -764,4 +768,5 @@ If you identify a security flaw or vulnerability within this application (partic
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
-\n\nProduction smoke verification is available with `node scripts/production-smoke.mjs`. Set `PRODUCTION_BASE_URL` to target another deployment. The `Production Smoke Tests` GitHub Actions workflow can be triggered manually and also runs daily. It checks production health, API discovery, security headers, input rejection, malformed and oversized request handling, and unknown-route behavior. It deliberately uses invalid test inputs and does not submit real target URLs to external intelligence providers.
+
+Production smoke verification is available with `node scripts/production-smoke.mjs`. Set `PRODUCTION_BASE_URL` to target another deployment. The `Production Smoke Tests` GitHub Actions workflow can be triggered manually and also runs daily. It checks production health, API discovery, security headers, input rejection, malformed and oversized request handling, and unknown-route behavior. It deliberately uses invalid test inputs and does not submit real target URLs to external intelligence providers.

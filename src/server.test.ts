@@ -5,6 +5,8 @@ import {
   querySafeBrowsing,
   createRateLimiter,
 } from './server/safeBrowsing.js';
+import http from 'node:http';
+import { createApp } from './server/app.js';
 import { performRdapLookup } from './server/dnsRecon.js';
 
 const SERVER_BASE = 'http://localhost:3000';
@@ -751,3 +753,54 @@ test('querySafeBrowsing: rejects oversized successful protobuf responses without
   assert.equal(result.body.isThreat, undefined);
   assert.equal(cancelled, true);
 });
+
+test('TRUST_PROXY=false ignores spoofed X-Forwarded-For headers when resolving req.ip', async () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = 'false';
+  const app = createApp({ disableRateLimiting: true });
+  let observedIp: string | undefined;
+  app.get('/__test-client-ip', (req, res) => {
+    observedIp = req.ip;
+    res.status(200).json({ ip: req.ip });
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const response = await fetch(`http://127.0.0.1:${port}/__test-client-ip`, {
+      headers: { 'X-Forwarded-For': '203.0.113.9, 198.51.100.42' },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(observedIp, '127.0.0.1');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+  }
+});
+
+test('TRUST_PROXY=1 extracts only the rightmost trusted proxy hop and ignores spoofed leftmost IPs', async () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = '1';
+  const app = createApp({ disableRateLimiting: true });
+  let observedIp: string | undefined;
+  app.get('/__test-client-ip', (req, res) => {
+    observedIp = req.ip;
+    res.status(200).json({ ip: req.ip });
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const response = await fetch(`http://127.0.0.1:${port}/__test-client-ip`, {
+      headers: { 'X-Forwarded-For': '203.0.113.9, 198.51.100.42' },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(observedIp, '198.51.100.42');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+  }
+});
+

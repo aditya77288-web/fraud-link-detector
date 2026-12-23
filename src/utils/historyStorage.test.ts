@@ -152,3 +152,54 @@ test('saveScanHistory redacts sensitive URLs before writing to localStorage', ()
     else Reflect.deleteProperty(globalThis, 'localStorage');
   }
 });
+
+test('redactSensitiveUrl masks unknown parameter names carrying base64 or hex opaque tokens', () => {
+  const b64Token = 'YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo+/==';
+  const hexToken = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  const url = `https://example.com/view?q=${encodeURIComponent(b64Token)}&ref=${hexToken}&lang=en`;
+  const redacted = redactSensitiveUrl(url);
+
+  assert.ok(!redacted.includes('YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo'), 'Base64 opaque token must be redacted');
+  assert.ok(!redacted.includes(hexToken), 'Hex opaque token must be redacted');
+  assert.ok(redacted.includes('lang=en'), 'Ordinary short parameter must be preserved');
+});
+
+test('redactSensitiveUrl masks prefixed credential-like tokens under arbitrary parameter names', () => {
+  const fakeGh = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2';
+  const fakeSk = 'sk_test_' + 'AbCdEf1234567890';
+  const fakeAws = 'AKIA' + '1234567890ABCDEF';
+  const url = `https://example.com/share?p1=${fakeGh}&p2=${fakeSk}&p3=${fakeAws}&tab=overview`;
+  const redacted = redactSensitiveUrl(url);
+
+  for (const secret of [fakeGh, fakeSk, fakeAws]) {
+    assert.ok(!redacted.includes(secret), `Prefixed token leaked: ${secret.slice(0, 8)}...`);
+  }
+  assert.ok(redacted.includes('tab=overview'), 'Benign tab param should remain intact');
+});
+
+test('redactSensitiveUrl redacts sensitive parameters and opaque tokens inside URL hash fragments', () => {
+  const fragmentSecret = 'fragment-access-token-secret-12345';
+  const opaqueFragment = 'ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210';
+  const implicitFlowUrl = `https://example.com/callback#access_token=${fragmentSecret}&token_type=bearer&scope=read`;
+  const opaqueHashUrl = `https://example.com/invite#${opaqueFragment}`;
+  const cleanAnchorUrl = 'https://example.com/docs#getting-started';
+
+  const redactedFlow = redactSensitiveUrl(implicitFlowUrl);
+  assert.ok(!redactedFlow.includes(fragmentSecret), 'OAuth fragment access_token must be redacted');
+  assert.ok(redactedFlow.includes('scope=read'), 'Non-sensitive fragment metadata should remain');
+
+  const redactedOpaque = redactSensitiveUrl(opaqueHashUrl);
+  assert.ok(!redactedOpaque.includes(opaqueFragment), 'Long opaque fragment token must be redacted');
+
+  assert.equal(redactSensitiveUrl(cleanAnchorUrl), cleanAnchorUrl, 'Ordinary anchor links must remain unchanged');
+});
+
+test('redactSensitiveUrl malformed URL fallback still masks fragment access_token', () => {
+  const malformed = 'not-a-valid-url#access_token=malformed-secret-999&view=home';
+  const redacted = redactSensitiveUrl(malformed);
+
+  assert.ok(!redacted.includes('malformed-secret-999'));
+  assert.ok(redacted.includes('[REDACTED]'));
+  assert.ok(redacted.includes('view=home'));
+});
+
