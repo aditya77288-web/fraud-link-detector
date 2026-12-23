@@ -127,6 +127,10 @@ test('Case 5: Added hyphens with deceptive brand tokens are detected', () => {
     { url: 'https://paypal-security.com', brand: 'PayPal' },
     { url: 'https://apple-login.com', brand: 'Apple' },
     { url: 'https://microsoft-support.net', brand: 'Microsoft' },
+    { url: 'https://micros0ft-support.com/account/verify', brand: 'Microsoft' },
+    { url: 'http://paypa1-security.example/login', brand: 'PayPal' },
+    { url: 'http://rnicrosoft-verify.com/signin', brand: 'Microsoft' },
+    { url: 'https://paypa1login.com', brand: 'PayPal' },
   ];
 
   for (const { url, brand } of hyphenCases) {
@@ -136,9 +140,26 @@ test('Case 5: Added hyphens with deceptive brand tokens are detected', () => {
     assert.equal(analysis.status, 'Possible Brand Impersonation', `Expected brand impersonation for ${url}`);
     assert.equal(analysis.suspectedBrand, brand);
     assert.ok(
-      analysis.reasons.some((r) => r.toLowerCase().includes('hyphen') || r.toLowerCase().includes('token')),
-      `Expected hyphen explanation for ${url}`
+      analysis.reasons.some((r) => r.toLowerCase().includes('hyphen') || r.toLowerCase().includes('token') || r.toLowerCase().includes('substitution')),
+      `Expected hyphen/substitution explanation for ${url}`
     );
+
+    const risk = assessUrlRisk(parsed, analysis);
+    const rule11 = risk.indicators.find((r) => r.ruleNumber === 11);
+    assert.ok(rule11, `Rule 11 must trigger for ${url}`);
+  }
+
+  // Ensure combined leetspeak+hyphen detection does not flag unrelated legitimate hyphenated domains
+  const unrelatedHyphenDomains = [
+    'https://acme-gardening-tools.org',
+    'https://microstrategy-blog.com',
+    'https://appletree-shop.com',
+    'https://0range-support.com',
+  ];
+  for (const url of unrelatedHyphenDomains) {
+    const parsed = parseUrl(url);
+    const analysis = analyzeBrandImpersonation(parsed);
+    assert.equal(analysis.status, 'No Similarity Detected', `Unexpected false positive on ${url}`);
   }
 });
 

@@ -203,3 +203,35 @@ test('redactSensitiveUrl malformed URL fallback still masks fragment access_toke
   assert.ok(redacted.includes('view=home'));
 });
 
+test('redactSensitiveUrl malformed URL fallback masks userinfo, path segments, opaque/hex/Base64/JWT/prefixed tokens, and opaque fragments', () => {
+  const hexToken = '0123456789abcdef0123456789abcdef';
+  const b64Token = 'YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY=';
+  const fakeJwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.malformedSigValue';
+  const fakeGh = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2';
+  const fakeSk = 'sk_live_' + 'AbCdEf1234567890';
+  const pathSecret = 'superSecretResetToken987654';
+
+  const authAndPath = redactSensitiveUrl(`not a url admin:topSecretPwd@example.com/reset/${pathSecret}`);
+  assert.ok(!authAndPath.includes('admin'), 'Malformed authority username must be redacted');
+  assert.ok(!authAndPath.includes('topSecretPwd'), 'Malformed authority password must be redacted');
+  assert.ok(!authAndPath.includes(pathSecret), 'Malformed sensitive path segment must be redacted');
+
+  const querySecrets = redactSensitiveUrl(
+    `bad url?token=tok1&custom=${hexToken}&b64=${encodeURIComponent(b64Token)}&j=${fakeJwt}&p=${fakeGh}&s=${fakeSk}&lang=en`
+  );
+  for (const secret of ['tok1', hexToken, 'YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY', 'malformedSigValue', fakeGh, fakeSk]) {
+    assert.ok(!querySecrets.includes(secret), `Malformed query secret leaked: ${secret.slice(0, 10)}`);
+  }
+  assert.ok(querySecrets.includes('lang=en'), 'Ordinary non-sensitive query param must remain');
+
+  const opaqueFrag = redactSensitiveUrl(`not a url/view#${hexToken}`);
+  assert.ok(!opaqueFrag.includes(hexToken), 'Malformed standalone opaque fragment must be redacted');
+  assert.ok(opaqueFrag.includes('#[REDACTED]'));
+
+  const schemeUserOnly = redactSensitiveUrl('https://[bad-host/verify/short-code?id=5');
+  assert.ok(!schemeUserOnly.includes('short-code'), 'Value after sensitive marker path must be redacted');
+  assert.ok(schemeUserOnly.includes('id=5'), 'Ordinary query param must remain');
+
+  const ordinaryMalformed = 'not-a-url/docs/intro?page=2&lang=en#getting-started';
+  assert.equal(redactSensitiveUrl(ordinaryMalformed), ordinaryMalformed, 'Ordinary non-sensitive strings and anchors must remain unchanged');
+});

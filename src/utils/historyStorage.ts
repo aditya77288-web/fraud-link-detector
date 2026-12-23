@@ -156,11 +156,114 @@ export function redactSensitiveUrl(urlStr: string): string {
 
     return parsed.href;
   } catch {
-    // If not a standard URL, fallback to regex-based query and fragment masking
-    return urlStr.replace(
-      /([?&#](?:token|access_token|id_token|refresh_token|pass|password|auth|key|api_key|secret|code|sig|signature|jwt|ticket|nonce|verification|magic|state|samlrequest|samlresponse|assertion)=)[^&#]*/gi,
-      '$1[REDACTED]'
-    );
+    // Fallback sanitizer for malformed URLs that fail `new URL(...)`.
+    const isSensitiveParamName = (key: string): boolean => {
+      const lowerKey = key.toLowerCase();
+      return (
+        SENSITIVE_PARAM_KEYS.has(lowerKey) ||
+        Array.from(SENSITIVE_PARAM_KEYS).some((sensitive) => lowerKey.includes(sensitive))
+      );
+    };
+
+    const isLikelyOpaqueSecret = (val: string): boolean => {
+      const trimmed = val.trim();
+      if (!trimmed) return false;
+      const isPrefixedToken =
+        /^(?:sk_(?:live|test)_[a-zA-Z0-9]{12,}|pk_(?:live|test)_[a-zA-Z0-9]{12,}|gh[pousr]_[a-zA-Z0-9]{20,}|xox[baprs]-[a-zA-Z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]*)?)$/.test(trimmed);
+      const isJwt = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(trimmed);
+      const isLongToken =
+        trimmed.length >= 32 &&
+        (/^[a-zA-Z0-9_+/=-]+$/.test(trimmed) || isJwt);
+      const isHexToken = trimmed.length >= 32 && /^[0-9a-fA-F]+$/.test(trimmed);
+      return isPrefixedToken || (isJwt && trimmed.length >= 24) || isLongToken || isHexToken;
+    };
+
+    // 1. Mask user:pass@ credentials (and scheme://user@ authority info)
+    let sanitized = urlStr
+      .replace(/([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)[^\s/?#@]+@/g, '$1[REDACTED]:[REDACTED]@')
+      .replace(/(^|[\s])([^\s/?#@:]+):([^\s/?#@]+)@/g, '$1[REDACTED]:[REDACTED]@');
+
+    // Separate path/prefix from query string and fragment
+    const qIdx = sanitized.indexOf('?');
+    const hIdx = sanitized.indexOf('#');
+    const splitIdx =
+      qIdx === -1 ? hIdx : hIdx === -1 ? qIdx : Math.min(qIdx, hIdx);
+
+    let pathPart = splitIdx === -1 ? sanitized : sanitized.slice(0, splitIdx);
+    const suffixPart = splitIdx === -1 ? '' : sanitized.slice(splitIdx);
+
+    // 2. Redact sensitive path segments and token-like/JWT/prefixed path values
+    if (pathPart.includes('/')) {
+      const segments = pathPart.split('/');
+      for (let index = 1; index < segments.length; index += 1) {
+        const seg = segments[index];
+        if (!seg) continue;
+        let decodedSeg = seg;
+        try { decodedSeg = decodeURIComponent(seg); } catch {}
+        let prevSeg = segments[index - 1].toLowerCase();
+        try { prevSeg = decodeURIComponent(prevSeg).toLowerCase(); } catch {}
+        const looksLikeToken = decodedSeg.length >= 24 && /^[a-zA-Z0-9_-]+$/.test(decodedSeg);
+        const isJwt = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(decodedSeg);
+        if (
+          SENSITIVE_PATH_MARKERS.has(prevSeg) ||
+          looksLikeToken ||
+          isJwt ||
+          isLikelyOpaqueSecret(decodedSeg)
+        ) {
+          segments[index] = '[REDACTED]';
+        }
+      }
+      pathPart = segments.join('/');
+    }
+
+    // 3. Redact sensitive query/fragment key=value pairs and standalone opaque fragments
+    let sanitizedSuffix = suffixPart;
+    if (suffixPart) {
+      const hashInSuffix = suffixPart.indexOf('#');
+      let queryPart = hashInSuffix === -1 ? suffixPart : suffixPart.slice(0, hashInSuffix);
+      let fragmentPart = hashInSuffix === -1 ? '' : suffixPart.slice(hashInSuffix);
+
+      if (queryPart) {
+        queryPart = queryPart.replace(
+          /([?&])([^=&#]+)=([^&#]*)/g,
+          (full, sep: string, rawKey: string, rawVal: string) => {
+            let decodedVal = rawVal;
+            try { decodedVal = decodeURIComponent(rawVal); } catch {}
+            if (isSensitiveParamName(rawKey) || isLikelyOpaqueSecret(decodedVal) || isLikelyOpaqueSecret(rawVal)) {
+              return `${sep}${rawKey}=[REDACTED]`;
+            }
+            return full;
+          }
+        );
+      }
+
+      if (fragmentPart.length > 1) {
+        const rawFragment = fragmentPart.slice(1);
+        if (rawFragment.includes('=')) {
+          fragmentPart = `#${rawFragment.replace(
+            /(^|&)([^=&#]+)=([^&#]*)/g,
+            (full, sep: string, rawKey: string, rawVal: string) => {
+              let decodedVal = rawVal;
+              try { decodedVal = decodeURIComponent(rawVal); } catch {}
+              if (isSensitiveParamName(rawKey) || isLikelyOpaqueSecret(decodedVal) || isLikelyOpaqueSecret(rawVal)) {
+                return `${sep}${rawKey}=[REDACTED]`;
+              }
+              return full;
+            }
+          )}`;
+        } else {
+          let decodedFrag = rawFragment;
+          try { decodedFrag = decodeURIComponent(rawFragment); } catch {}
+          if (isLikelyOpaqueSecret(decodedFrag) || isLikelyOpaqueSecret(rawFragment)) {
+            fragmentPart = '#[REDACTED]';
+          }
+        }
+      }
+
+      sanitizedSuffix = `${queryPart}${fragmentPart}`;
+    }
+
+    return `${pathPart}${sanitizedSuffix}`;
   }
 }
 

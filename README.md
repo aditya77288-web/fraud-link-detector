@@ -145,7 +145,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
 - [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
-- [x] **Automated Test Suite**: 333 automated tests across 15 specifications in the latest recorded CI run (#236, commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`); **342 tests across 16 specifications** in the current uncommitted local workspace (plus 4 standalone tests in `src/utils/defang.test.ts`), covering parser logic, risk engine rules, warning engine classifications, lookalike and brand impersonation detection, synthetic detection evaluation metrics, SSRF bypasses, `TRUST_PROXY` client-IP handling, unknown-token and fragment redaction, API contracts, clipboard parsing, share targets, screenshot rendering, Vercel serverless API routing, hermetic backend API integration testing, and the complete Google Safe Browsing v5 six-scenario regression test matrix.
+- [x] **Automated Test Suite**: **344 automated tests across 16 specifications** passing locally (plus 4 standalone tests in `src/utils/defang.test.ts`) after fixing the lockfile mismatch (`npm ci`), malformed URL redaction, RDAP `INVALID_REDIRECT_URL` log omission, and combined leetspeak+hyphen brand impersonation detection. Latest recorded GitHub Actions CI runs on `main`: CI #238 (`41d356a6`, passed), CI #239 (`9150d1a7`, failed `npm ci` due to `@rolldown/binding-*` lockfile drift), and CI #240 (`ccdaa2db` Dependabot dev-dependency update, passed).
 
 ### 2. Partially Implemented Features
 
@@ -345,7 +345,7 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (342 tests locally; 333 in CI #236)
+# Execute the complete automated test suite (344 tests locally)
 npm test
 
 # Run backend API integration tests (including Safe Browsing and Threat Correlation)
@@ -626,7 +626,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Runs TypeScript static type checking only (`tsc --noEmit`). No standalone ESLint configuration is currently installed.
-- `npm test`: Runs automated unit and integration tests via `tsx --test` (**342 tests across 16 specifications** in the current local workspace; 333 across 15 in recorded CI #236).
+- `npm test`: Runs automated unit and integration tests via `tsx --test` (**344 tests across 16 specifications** in the current local workspace; 333 across 15 in CI #236).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -705,13 +705,13 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-The latest recorded remote CI run (#236, commit `9d7707ebe7d83fcf853807e68e2deab95e740fdc`) passed **333 test cases across 15 dedicated test specifications**, with 0 failures and 0 skipped. The current uncommitted local workspace passes **342 test cases across 16 test specifications** in `npm test` (plus 4 standalone tests in `src/utils/defang.test.ts`). See [docs/DETECTION-AND-SECURITY-EVALUATION.md](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the historical test-count reconciliation table and evaluation metrics. Use the CI status badge above as the pass/fail source for committed runs:
+The current uncommitted local workspace passes **`npm ci`**, **344 test cases across 16 test specifications** in `npm test` (plus 4 standalone tests in `src/utils/defang.test.ts`), `npm run lint` (`tsc --noEmit`), `npm run build`, and `npm audit --audit-level=high` (0 vulnerabilities). On GitHub Actions `main`, CI run #236 (`9d7707eb`) and #238 (`41d356a6`) passed, CI run #239 (`9150d1a7`) failed during `npm ci` due to `@rolldown/binding-*` lockfile drift (resolved locally in `package-lock.json`), and CI run #240 (`ccdaa2db`, Dependabot dev-dependency update) passed. See [docs/DETECTION-AND-SECURITY-EVALUATION.md](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the historical test-count reconciliation table and updated synthetic evaluation metrics. Use the CI status badge above as the pass/fail source for committed runs:
 - `src/utils/urlParser.test.ts`: RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts`: Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
-- `src/utils/historyStorage.test.ts`: Local storage persistence, storage-blocked fallbacks, LRU bounds, credential/token redaction (including unknown parameter Base64/hex/prefixed tokens, URL hash fragments, and malformed URL fragments).
+- `src/utils/historyStorage.test.ts`: Local storage persistence, storage-blocked fallbacks, LRU bounds, credential/token redaction (including unknown parameter Base64/hex/prefixed tokens, URL hash fragments, and hardened malformed URL fallback covering userinfo, sensitive path segments, query/fragment secrets, and opaque fragments).
 - `src/server.test.ts`: Express rate limiter, `TRUST_PROXY` client-IP extraction and spoofed `X-Forwarded-For` handling, CORS policies, health check, threat check route handling, Safe Browsing unit queries, non-object JSON handling, and RDAP lookup parsing.
 - `src/utils/threatStates.test.ts`: Messaging contracts for Clean, Threat, Unconfigured, and Unavailable states, plus comprehensive Scam Awareness Engine regression tests across all six Safe Browsing scenarios.
-- `src/server/dnsRecon.test.ts`: Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, and private IP isolation.
+- `src/server/dnsRecon.test.ts`: Asynchronous DNS lookups, RDAP bootstrap queries, timeouts, byte stream limits, private IP isolation, and `INVALID_REDIRECT_URL` log omission preventing untrusted redirect values or secrets from entering logs.
 - `src/server/redirectInspector.test.ts`: Multi-hop redirect limits, protocol downgrade alerts, SSRF defenses, loopback blocks, and connection pinning.
 - `src/utils/clipboardUrl.test.ts`: Safe user-triggered clipboard reading, permissions rejection handling, and embedded link extraction.
 - `src/utils/shareTarget.test.ts`: Android Web Share Target parameter parsing, candidate extraction, and query string cleanup.
@@ -719,7 +719,7 @@ The latest recorded remote CI run (#236, commit `9d7707ebe7d83fcf853807e68e2deab
 - `src/utils/warningEngine.test.ts`: Scam Awareness Warning Engine categories, contextual path-keyword classification, port 8080 wording, and regression verification for IP hosts with path keywords.
 - `src/server/vercelApi.test.ts`: Vercel Serverless Function entrypoint exports without `listen()`, `vercel.json` routing configuration, `/api` root discovery, natural path routing across all 5 endpoints (`/api/health`, `/api/threat-check`, `/api/threat-intel`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`), path normalization, defensive subpath recovery, security headers, rate limiting, and 400 error responses for malformed inputs.
 - `src/server/apiIntegration.test.ts`: Complete hermetic HTTP integration tests for all 4 primary endpoints (`/api/threat-check`, `/api/recon`, `/api/redirect-chain`, `/api/screenshot`) covering clean and threat URLs, invalid schemes, malformed JSON, missing fields, SSRF loopback/private/metadata blocks, DNS rebinding defenses, external service failures, upstream timeout scenarios, non-object JSON bodies, and the complete Safe Browsing v5 six-scenario regression test matrix.
-- `src/utils/lookalikeEngine.test.ts`: Brand impersonation, typosquatting (Damerau-Levenshtein), visual character substitutions (0/o, 1/l, rn/m), misleading subdomains, suspicious hyphenation, RFC 3492 Punycode decoding, mixed-script homoglyphs, non-Latin IDN false-positive exemptions, and Rule 11 risk scoring integration.
+- `src/utils/lookalikeEngine.test.ts`: Brand impersonation, typosquatting (Damerau-Levenshtein), visual character substitutions (0/o, 1/l, rn/m) including combined leetspeak+hyphenated phishing lures (`micros0ft-support.com`, `paypa1-security.example`, `rnicrosoft-verify.com`, `paypa1login.com`), misleading subdomains, suspicious hyphenation, RFC 3492 Punycode decoding, mixed-script homoglyphs, non-Latin IDN and unrelated hyphenated domain false-positive exemptions, and Rule 11 risk scoring integration.
 - `src/server/threatCorrelation.test.ts`: Multi-source threat correlation engine, URLhaus (abuse.ch) adapter, Google Safe Browsing v5 adapter, PhishTank community feed adapter, consensus resolution, conflicting intelligence detection, provider timeout isolation, infrastructure correlation (newly registered domains, ultra-recent domains <= 7 days, NXDOMAIN, direct numeric IPs), score boundary invariants, and POST /api/threat-intel HTTP endpoint integration.
 - `src/utils/detectionEvaluation.test.ts`: Labelled 60-URL synthetic evaluation dataset balance/bounds, confusion-matrix and precision/recall/F1 calculations, threshold monotonicity, and risk-scoring consistency (determinism, band mapping, Rule 9+11 cap, official brand exemptions).
 
