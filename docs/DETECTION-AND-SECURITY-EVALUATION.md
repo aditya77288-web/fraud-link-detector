@@ -1,7 +1,7 @@
 # Detection Evaluation & Security Verification Record
 
 **Date:** 2026-12-23
-**Status:** Local remediation changes (`package-lock.json` sync, malformed URL redaction, RDAP `INVALID_REDIRECT_URL` log sanitization, leetspeak+hyphen lookalike detection) are **verified locally only** (no `.git` directory or push access in this environment). On GitHub Actions `main`: CI #238 (`41d356a6`) passed, CI #239 (`9150d1a7`) failed `npm ci` due to `@rolldown/binding-*` lockfile drift, and CI #240 (`ccdaa2db`, Dependabot dev-dependency update) passed.
+**Status:** Current `main` commit `70460de8b7131e8d7d7063901155c61a27aee365` is deployed to Vercel production and reports READY. GitHub Actions CI #241 passed with 344 tests and zero failures. Production Smoke Tests #41 passed. The production homepage and health endpoint returned HTTP 200 in the owner-reported live verification. No repository changes were made during that verification.
 
 ---
 
@@ -88,9 +88,14 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 - **Residual limitation:** Short, arbitrary, unprefixed secret words under non-standard parameter names cannot be universally detected without breaking benign query values.
 
 ### 11. Live Third-Party Provider Compatibility (`TEST-001`)
-- **Environment check:** `GOOGLE_SAFE_BROWSING_API_KEY`, `URLHAUS_API_KEY`, `PHISHTANK_API_KEY`, and `SCREENSHOT_API_KEY` are **not configured** in this container environment.
-- **Status:** Controlled live authenticated provider checks could **not** be executed here. All mocked/hermetic tests pass, and unconfigured states safely report `unconfigured` (never `clean`). Run controlled live checks after setting valid server-side credentials using safe test URLs only.
 
+- **Google Safe Browsing:** An owner-reported production POST request returned HTTP 200; the tested `https://example.com` URL was reported CLEAN. This verifies one request only and does not establish universal detection accuracy.
+- **Screenshot provider:** An owner-reported production screenshot request returned HTTP 200 with a valid WebP response for `example.com`. The production environment inventory did not show `SCREENSHOT_API_KEY`; the keyless Microlink path worked for this test.
+- **URLhaus and PhishTank:** Remain UNCONFIGURED in production. Their results must not be interpreted as clean.
+- **Microlink security boundary:** Public documentation describes provider isolation and SSRF protections, but redirect-to-private-address behavior has not been independently verified.
+- **Live proxy-header behavior:** `TRUST_PROXY=1` is configured, but client-supplied `X-Forwarded-For` handling has not been confirmed against production.
+
+**Remaining verification:** Complete an authorized live proxy-header test and obtain vendor confirmation or perform authorized testing of Microlink redirect-to-private behavior.
 ---
 
 ## Priority 4 — Documentation & Tooling Reconciliation
