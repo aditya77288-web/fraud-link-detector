@@ -1,7 +1,7 @@
 # Detection Evaluation & Security Verification Record
 
 **Date:** 2026-12-23
-**Status:** Current `main` commit `70460de8b7131e8d7d7063901155c61a27aee365` is deployed to Vercel production and reports READY. GitHub Actions CI #241 passed with 344 tests and zero failures. Production Smoke Tests #41 passed. The production homepage and health endpoint returned HTTP 200 in the owner-reported live verification. No repository changes were made during that verification.
+**Status:** Current `main` commit `a846b0d7ddbd7df0ba7ae6fec917b8f6c27ed4ac` is deployed to Vercel production and reports READY. GitHub Actions CI #244 passed with 344 tests and zero failures; dependency audit reported 0 vulnerabilities. Production Smoke Tests #43 passed. During this audit, the production homepage and `/api/health` both returned HTTP 200. No application code or production configuration was changed during this audit.
 
 ---
 
@@ -25,7 +25,9 @@
 - **Verified locally (`src/server.test.ts`):**
   - `TRUST_PROXY=false`: Express ignores spoofed `X-Forwarded-For: 203.0.113.9, 198.51.100.42` headers and resolves `req.ip` from the direct socket (`127.0.0.1`).
   - `TRUST_PROXY=1`: Express trusts exactly one proxy hop, resolves `req.ip` to the rightmost proxy-appended address (`198.51.100.42`), and ignores the client-injected leftmost spoofed address (`203.0.113.9`).
-- **Still pending in live deployment:** Per `ISSUES.md`, the linked Vercel project has `TRUST_PROXY=1`. Confirming live production/staging header overwriting still requires sending an authorized request with a spoofed `X-Forwarded-For` header to the deployed staging/preview environment and confirming Vercel overwrites/appends as expected.
+- **Platform documentation reviewed (2026-12-23):** Vercel's [request headers documentation](https://vercel.com/docs/headers/request-headers) states that Vercel overwrites incoming `X-Forwarded-For` and does not forward externally supplied values to prevent IP spoofing. It documents `x-vercel-forwarded-for` as equivalent and notes that `X-Forwarded-For` may be overwritten by a proxy placed in front of Vercel.
+- **Configuration confirmed:** Vercel project environment metadata shows `TRUST_PROXY=1` in production and preview. Express therefore trusts exactly one proxy hop; the two local spoofed-header tests pass.
+- **Live request limitation:** A crafted spoofed-header request was not completed through the production ingress in this audit. The platform documentation and local tests support the configuration, but a direct live end-to-end spoofing test remains outstanding.
 
 ### 4. Shared Redis Rate Limiting Decision (`SEC-002`)
 - **Current implementation (`src/server/safeBrowsing.ts`):**
@@ -118,3 +120,18 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 ### TypeScript Checking vs. Linting Clarification
 - `npm run lint` executes **`tsc --noEmit`** (static TypeScript type checking only).
 - There is **no standalone ESLint** or style-linting configuration in this repository.
+
+
+## Audit update — 2026-12-23 (latest verification)
+
+- **Current deployment:** Vercel production deployment `dpl_7scCDPX9obJrMHcipgJXszYwXm1J`, READY, sourced from `main` commit `a846b0d7ddbd7df0ba7ae6fec917b8f6c27ed4ac`.
+- **Current CI:** GitHub Actions CI run #244 passed; the workflow job completed all steps, including dependency installation, `npm audit --audit-level=high` (0 vulnerabilities), API-backed automated tests, TypeScript check, production frontend build, and production-server smoke test. Exact test summary: 344 passed, 0 failed.
+- **Production smoke:** Production Smoke Tests run #43 passed.
+- **Live read-only checks:** Production homepage returned HTTP 200; `/api/health` returned HTTP 200 with service status `ok`. The response included HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, Referrer-Policy, and Permissions-Policy headers.
+- **Proxy configuration:** Vercel environment metadata confirms `TRUST_PROXY=1` for production and preview. Values were not decrypted. The active Vercel Firewall is enabled and has a valid API path rule limiting `/api` to 180 requests per client IP per 60 seconds. This is an edge rate limit, not authentication.
+- **Firewall managed protections:** The active configuration reports CRS generic, RCE, SQLi, and XSS protections enabled with action `log`; other listed CRS categories are inactive. Do not describe these log-mode rules as blocking protections.
+- **Environment inventory (names only):** `TRUST_PROXY` and `GOOGLE_SAFE_BROWSING_API_KEY` are present in the returned inventory. `SCREENSHOT_API_KEY`, `URLHAUS_API_KEY`, `PHISHTANK_API_KEY`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` were not present in that inventory. Secret values were not requested or exposed. The screenshot provider's keyless path is therefore still the observed configuration; URLhaus/PhishTank remain unconfigured; application-level rate limiting uses bounded per-process fallback unless both Upstash variables are added.
+- **Vercel Security Review API:** The project-scoped findings request returned HTTP 404. This is recorded as unavailable/inconclusive, not as evidence that no vulnerabilities exist.
+- **Isolated local verification:** In a temporary sandbox with the API server running, 326/344 tests passed and 18 failed in the restricted network environment. The sandbox egress policy prevented external DNS/RDAP lookups. The failures were not treated as product defects. In a separate targeted run, both `TRUST_PROXY` tests passed. GitHub Actions CI #244 is the authoritative complete CI result for this commit.
+- **Third-party SSRF boundary:** Microlink sandbox testing remains blocked pending the vendor's written authorization response. No probes against Microlink production infrastructure were performed.
+- **Changes made in this audit:** Documentation-only status reconciliation; no application code, environment variables, firewall rules, DNS, or production deployment settings were changed.
