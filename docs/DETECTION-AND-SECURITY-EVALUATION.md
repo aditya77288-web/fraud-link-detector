@@ -77,7 +77,7 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 
 ### 9. Automatic Scan-History Expiry Decision (`SEC-017`)
 - **Current behavior (`src/utils/historyStorage.ts`):** Stores up to `10` redacted entries in `localStorage` indefinitely until cleared via the **Clear History** button or browser storage clearing. Service worker (`public/sw.js`) does not cache API responses or scan history.
-- **Recommended product decision (not silently changed):** Retain manual Clear History as default for single-user devices, and consider adding an optional **30-day automatic TTL expiry** (evicting entries where `Date.now() - item.timestamp > 30 * 86400 * 1000` inside `loadScanHistory()` and documenting it in the UI) — or a **7-day default** if the app targets shared/kiosk environments. Requires explicit owner confirmation before changing retention behavior.
+- **Owner decision (2026-12-24):** Keep **manual deletion only**. Scan history remains until the user selects **Clear History** or clears browser storage. Do not add automatic 30-day or 7-day expiry. This preserves the existing implementation; no application-code change is required.
 
 ### 10. Redaction Regression Hardening (`SEC-004`)
 - Enhanced `redactSensitiveUrl()` in `src/utils/historyStorage.ts` (both standard `URL` and malformed-URL fallback paths) to additionally cover:
@@ -166,6 +166,6 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 1. Configure URLhaus and PhishTank credentials if the owner wants those feeds enabled. Until then, their UI status must remain `unconfigured`.
 2. Obtain Microlink's response / renewed test allowance before claiming redirect-to-private SSRF behavior is verified.
 3. Complete a production proxy-header spoofing assertion if an observable, non-disruptive method becomes available.
-4. Automatic scan-history expiry remains a product choice; the current manual-clear behavior was intentionally left unchanged.
+4. Scan-history retention decision is resolved: **manual deletion only**; the existing behavior is retained and documented.
 
-These items cannot be truthfully marked complete from the current credentials, vendor access, or observable production behavior. All available code/CI/build/smoke checks and the current production health check passed.
+The remaining external dependencies cannot be truthfully marked complete from the current credentials, vendor access, or observable production behavior. All available code/CI/build/smoke checks and the current production health check passed.
