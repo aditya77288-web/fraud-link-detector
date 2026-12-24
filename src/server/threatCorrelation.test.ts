@@ -650,16 +650,76 @@ test('Scenario 18b: UrlhausProvider parses clean no_results correctly', async ()
   assert.equal(result.confidence, 75);
 });
 
-test('Scenario 18c: PhishtankProvider returns unconfigured when API key is missing', async () => {
+test('Scenario 18c: PhishTank supports keyless lookup and omits app_key', async () => {
   const provider = new PhishtankProvider();
-  const result = await provider.checkUrl('https://example.com', { apiKey: '' });
+  let requestUrl = '';
+  let requestInit: RequestInit | undefined;
+  const result = await provider.checkUrl('https://example.com/path', {
+    apiKey: '',
+    fetchFn: async (input, init) => {
+      requestUrl = String(input);
+      requestInit = init;
+      return new Response(
+        JSON.stringify({ results: { url: 'https://example.com/path', in_database: false } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    },
+  });
 
-  assert.equal(result.status, 'unconfigured');
+  assert.equal(provider.isConfigured(), true);
+  assert.equal(requestUrl, 'https://checkurl.phishtank.com/checkurl/');
+  assert.equal(requestInit?.method, 'POST');
+  assert.equal(new Headers(requestInit?.headers).get('Content-Type'), 'application/x-www-form-urlencoded');
+  assert.match(new Headers(requestInit?.headers).get('User-Agent') ?? '', /fraud-link-detector/i);
+  const body = new URLSearchParams(String(requestInit?.body));
+  assert.equal(body.get('url'), 'https://example.com/path');
+  assert.equal(body.get('format'), 'json');
+  assert.equal(body.has('app_key'), false);
+  assert.equal(result.status, 'clean');
+  assert.equal(result.confidence, 70);
+});
+
+test('PhishTank HTTP 509 is unavailable and never treated as clean', async () => {
+  const provider = new PhishtankProvider();
+  const result = await provider.checkUrl('https://example.com/rate-limited', {
+    apiKey: '',
+    fetchFn: async () => new Response('rate limited', { status: 509 }),
+  });
+
+  assert.equal(result.status, 'unavailable');
   assert.equal(result.confidence, 0);
+  assert.match(result.error ?? '', /rate limited/i);
+  assert.ok(result.evidence.some((item) => item.includes('rate limit')));
+});
+
+test('Correlation engine executes PhishTank in keyless mode', async () => {
+  const provider = new PhishtankProvider();
+  let called = false;
+  const report = await correlateThreatIntelligence('https://example.com/keyless-orchestration', {
+    providers: [provider],
+    apiKeyOverrides: { phishtank: '' },
+    fetchFn: async (_input, init) => {
+      called = true;
+      const body = new URLSearchParams(String(init?.body));
+      assert.equal(body.has('app_key'), false);
+      return new Response(
+        JSON.stringify({ results: { in_database: false } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    },
+  });
+
+  assert.equal(called, true);
+  assert.equal(report.cleanSourceCount, 1);
+  assert.equal(report.providers[0].status, 'clean');
 });
 
 test('Scenario 18d: PhishtankProvider parses verified phishing URL correctly', async () => {
-  const mockFetch: typeof fetch = async () => {
+  const mockFetch: typeof fetch = async (_input, init) => {
+    const body = new URLSearchParams(String(init?.body));
+    assert.equal(body.get('app_key'), 'mock-key');
+    assert.equal(body.get('format'), 'json');
+    assert.equal(body.get('url'), 'https://phishing.example/login');
     return new Response(
       JSON.stringify({
         results: {

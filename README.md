@@ -326,8 +326,8 @@ The Safe Browsing integration is strictly optional. When unconfigured, the appli
 | **Local Development** | `GOOGLE_SAFE_BROWSING_API_KEY` | Set in `.env`: `GOOGLE_SAFE_BROWSING_API_KEY=AIzaSy...` (loaded automatically by `server.ts`). |
 | **Vercel Serverless** | `GOOGLE_SAFE_BROWSING_API_KEY` | Configure in Vercel Dashboard under **Project Settings > Environment Variables** (Production, Preview, Development). Never prefix with `VITE_`. |
 | **Local Development / Vercel** | `URLHAUS_API_KEY` | Required for the URLhaus Community API. Obtain an Auth-Key from the abuse.ch Authentication Portal and configure it server-side. |
-| **Local Development / Vercel** | `PHISHTANK_API_KEY` | Optional PhishTank application key. Register with PhishTank and configure it server-side to enable its URL lookup API. |
-| **Unconfigured Mode** | *(Omitted or empty)* | Each provider reports `unconfigured` when its required key is absent; missing provider credentials must never be interpreted as a clean lookup. |
+| **Local Development / Vercel** | `PHISHTANK_API_KEY` | Optional PhishTank application key for higher request limits. Individual URL lookups work without registration or a key, with stricter rate limits. |
+| **Unconfigured Mode** | *(Omitted or empty)* | Providers with required credentials (such as URLhaus) report `unconfigured` when absent. PhishTank's individual URL lookup remains available without a key; rate-limit and network failures report `unavailable`, never clean. |
 
 ### 3. The Six Automated Regression Test Scenarios
 To guarantee reliability and prevent silent false negatives, the integration is verified against six explicit regression scenarios across both backend HTTP integration tests (`src/server/apiIntegration.test.ts`) and frontend threat state / Scam Awareness Engine tests (`src/utils/threatStates.test.ts`):
@@ -680,7 +680,7 @@ Runtime configuration variables (the `.env.example` file contains the supported 
 | `GOOGLE_SAFE_BROWSING_API_KEY` | Optional | None | API key for Google Safe Browsing Lookup API v5 (`GET /v5/urls:search`). If omitted, `/api/threat-check` returns `configured: false`, and the application runs in offline structural heuristic mode. |
 | `SCREENSHOT_API_KEY` | Optional | None | API key for external screenshot rendering via Microlink API. If omitted, the server uses Microlink's public free-tier. |
 | `URLHAUS_API_KEY` | Optional | None | Server-side authentication key for the URLhaus Community API provider. If omitted, URLhaus reports an unconfigured status. |
-| `PHISHTANK_API_KEY` | Optional | None | Server-side PhishTank application key. If omitted, PhishTank reports an unconfigured status. |
+| `PHISHTANK_API_KEY` | Optional | None | Server-side PhishTank application key for higher request limits. If omitted, individual URL lookups use keyless mode with stricter provider rate limits. |
 
 > **Security Note**: Never commit actual API keys or `.env` files containing secrets to version control.
 
