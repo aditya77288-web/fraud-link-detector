@@ -56,98 +56,86 @@ export function isSpecialUseIpv4(ip: string): boolean {
  * Checks whether an IPv6 address is in a reserved, private, loopback, or IPv4-mapped/compatible range.
  */
 export function isSpecialUseIpv6(ip: string): boolean {
-  const normalized = ip.toLowerCase().trim();
+  const normalized = ip.toLowerCase().trim().replace(/^\[|\]$/g, '').split('%')[0];
+  if (!normalized.includes(':')) return false;
 
-  // Loopback (::1) and Unspecified (::)
-  if (normalized === '::1' || normalized === '::') return true;
-
-  // IPv4-mapped or IPv4-compatible IPv6: e.g. ::ffff:127.0.0.1 or ::127.0.0.1
-  if (normalized.includes('.')) {
-    const v4Part = normalized.split(':').pop() || '';
-    if (isSpecialUseIpv4(v4Part)) return true;
-    if (normalized.startsWith('::ffff:') || normalized.startsWith('0:0:0:0:0:ffff:')) {
-      return false;
-    }
-  }
-
-  // Hex-encoded IPv4-mapped IPv6: ::ffff:w.x.y.z in hex
-  if (normalized.startsWith('::ffff:') || normalized.startsWith('0:0:0:0:0:ffff:')) {
-    const hexSuffix = normalized.replace(/^.*ffff:/, '');
-    const hexParts = hexSuffix.split(':');
-    if (hexParts.length === 2 && hexParts.every((p) => /^[0-9a-f]{1,4}$/.test(p))) {
-      const high = parseInt(hexParts[0], 16);
-      const low = parseInt(hexParts[1], 16);
-      const v4 = `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
-      return isSpecialUseIpv4(v4);
-    }
-    return true;
-  }
-
-  // Unique Local Addresses (fc00::/7)
-  if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
-
-  // Link-local unicast (fe80::/10)
-  if (/^fe[89ab]/i.test(normalized)) return true;
-
-  // Multicast (ff00::/8)
-  if (normalized.startsWith('ff')) return true;
-
-  // IANA special-purpose IPv6 blocks that are not globally reachable.
-  const inRange = (address: string, network: string, prefixLength: number): boolean => {
-    const toBigInt = (value: string): bigint | null => {
-      let input = value.toLowerCase().split('%')[0];
-      if (input.includes('.')) {
-        const separator = input.lastIndexOf(':');
-        const octets = input.slice(separator + 1).split('.').map(Number);
-        if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) {
-          return null;
-        }
-        const high = ((octets[0] << 8) | octets[1]).toString(16);
-        const low = ((octets[2] << 8) | octets[3]).toString(16);
-        input = `${input.slice(0, separator + 1)}${high}:${low}`;
+  const toBigInt = (value: string): bigint | null => {
+    let input = value;
+    if (input.includes('.')) {
+      const separator = input.lastIndexOf(':');
+      const octets = input.slice(separator + 1).split('.').map(Number);
+      if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) {
+        return null;
       }
+      const high = ((octets[0] << 8) | octets[1]).toString(16);
+      const low = ((octets[2] << 8) | octets[3]).toString(16);
+      input = `${input.slice(0, separator + 1)}${high}:${low}`;
+    }
 
-      const halves = input.split('::');
-      if (halves.length > 2) return null;
-      const left = halves[0] ? halves[0].split(':') : [];
-      const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
-      const missing = 8 - left.length - right.length;
-      if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
-      const groups = halves.length === 1 ? left : [...left, ...Array(missing).fill('0'), ...right];
-      if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
-      return groups.reduce((result, group) => (result << 16n) | BigInt(parseInt(group, 16)), 0n);
-    };
+    const halves = input.split('::');
+    if (halves.length > 2) return null;
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+    const missing = 8 - left.length - right.length;
+    if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+    const groups = halves.length === 1 ? left : [...left, ...Array(missing).fill('0'), ...right];
+    if (groups.length !== 8 || groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
+    return groups.reduce((result, group) => (result << 16n) | BigInt(parseInt(group, 16)), 0n);
+  };
 
-    const addressValue = toBigInt(address);
+  // Fail closed for malformed IPv6 strings.
+  const addressValue = toBigInt(normalized);
+  if (addressValue === null) return true;
+
+  const inRange = (network: string, prefixLength: number): boolean => {
     const networkValue = toBigInt(network);
-    if (addressValue === null || networkValue === null) return false;
+    if (networkValue === null) return false;
     const shift = BigInt(128 - prefixLength);
     return (addressValue >> shift) === (networkValue >> shift);
   };
 
-  // Deprecated IPv4-compatible IPv6 addresses (::/96) must never be treated as public.
-  // IPv4-mapped addresses are handled above using the embedded IPv4 classification.
-  if (inRange(normalized, '::', 96)) return true;
+  // Deprecated IPv4-compatible IPv6 addresses (::/96), loopback (::1), and unspecified (::).
+  if (inRange('::', 96)) return true;
+
+  // IPv4-mapped IPv6 addresses (::ffff:0:0/96): canonical 128-bit prefix check covers
+  // both dotted (::ffff:127.0.0.1) and non-canonical/expanded hex forms
+  // (e.g. 0::ffff:7f00:1, 0000:0000:0000:0000:0000:ffff:7f00:0001).
+  if (inRange('::ffff:0:0', 96)) {
+    const v4Int = Number(addressValue & 0xffffffffn);
+    const v4 = `${(v4Int >>> 24) & 0xff}.${(v4Int >>> 16) & 0xff}.${(v4Int >>> 8) & 0xff}.${v4Int & 0xff}`;
+    return isSpecialUseIpv4(v4);
+  }
 
   if (
-    // Well-known NAT64 prefix: reject it because it can encode private IPv4
-    // destinations that would otherwise appear as globally scoped IPv6.
-    inRange(normalized, '64:ff9b::', 96) ||
-    inRange(normalized, '64:ff9b:1::', 48) ||
+    // IPv4-translated addresses (RFC 2765)
+    inRange('::ffff:0:0:0', 96) ||
+    // Well-known NAT64 prefixes
+    inRange('64:ff9b::', 96) ||
+    inRange('64:ff9b:1::', 48) ||
+    // Discard-only / dummy prefixes
+    inRange('100::', 64) ||
+    inRange('100:0:0:1::', 64) ||
     // Deprecated 6to4 embeds an IPv4 destination in the IPv6 address.
-    inRange(normalized, '2002::', 16) ||
-    inRange(normalized, '100::', 64) ||
-    inRange(normalized, '100:0:0:1::', 64) ||
-    inRange(normalized, '2001:db8::', 32) ||
-    inRange(normalized, '3fff::', 20) ||
-    inRange(normalized, '5f00::', 16)
+    inRange('2002::', 16) ||
+    // Documentation and Segment Routing reserved blocks
+    inRange('2001:db8::', 32) ||
+    inRange('3fff::', 20) ||
+    inRange('5f00::', 16) ||
+    // Unique Local Addresses (fc00::/7)
+    inRange('fc00::', 7) ||
+    // Link-local unicast (fe80::/10)
+    inRange('fe80::', 10) ||
+    // Deprecated site-local unicast (fec0::/10, RFC 3879)
+    inRange('fec0::', 10) ||
+    // Multicast (ff00::/8)
+    inRange('ff00::', 8)
   ) {
     return true;
   }
 
   // 2001::/23 is reserved for protocol assignments. Only the specific
   // globally reachable allocations listed by IANA remain allowed.
-  if (inRange(normalized, '2001::', 23)) {
+  if (inRange('2001::', 23)) {
     const globallyReachableExceptions = [
       ['2001:1::1', 128],
       ['2001:1::2', 128],
@@ -157,7 +145,7 @@ export function isSpecialUseIpv6(ip: string): boolean {
       ['2001:20::', 28],
       ['2001:30::', 28],
     ] as const;
-    if (!globallyReachableExceptions.some(([network, prefix]) => inRange(normalized, network, prefix))) {
+    if (!globallyReachableExceptions.some(([network, prefix]) => inRange(network, prefix))) {
       return true;
     }
   }
@@ -171,22 +159,26 @@ export function isSpecialUseIpv6(ip: string): boolean {
 export function isSpecialUseHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase().trim();
   const unbracketed = lower.replace(/^\[|\]$/g, '');
+  // Strip trailing DNS root dots so forms like "localhost." or "metadata.google.internal."
+  // cannot bypass suffix/exact-match checks.
+  const canonical = unbracketed.replace(/\.+$/, '');
 
-  if (lower === 'localhost' || unbracketed === 'localhost') return true;
+  if (canonical === 'localhost' || canonical === 'home.arpa') return true;
   if (
-    lower.endsWith('.localhost') ||
-    lower.endsWith('.local') ||
-    lower.endsWith('.internal') ||
-    lower.endsWith('.test') ||
-    lower.endsWith('.invalid') ||
-    lower.endsWith('.example')
+    canonical.endsWith('.localhost') ||
+    canonical.endsWith('.local') ||
+    canonical.endsWith('.internal') ||
+    canonical.endsWith('.home.arpa') ||
+    canonical.endsWith('.test') ||
+    canonical.endsWith('.invalid') ||
+    canonical.endsWith('.example')
   ) {
     return true;
   }
 
-  // Direct IP checks (supports unbracketed and bracketed notation)
-  if (isSpecialUseIpv4(unbracketed)) return true;
-  if (isSpecialUseIpv6(unbracketed)) return true;
+  // Direct IP checks (supports unbracketed, bracketed, and trailing-dot notation)
+  if (isSpecialUseIpv4(canonical)) return true;
+  if (isSpecialUseIpv6(canonical)) return true;
 
   return false;
 }
@@ -934,6 +926,7 @@ export async function performRdapLookup(
     // Manual redirect handling: validate every redirect target before following it
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location');
+      try { await response.body?.cancel(); } catch {}
       if (!location) {
         console.error(`RDAP diagnostic classification [REDIRECT_ERROR]: endpoint host ${endpointHostname}, missing Location header`);
         return {
@@ -972,6 +965,7 @@ export async function performRdapLookup(
   const contentType = response.headers.get('content-type') || 'unknown';
 
   if (httpStatus === 404 || httpStatus === 501) {
+    try { await response.body?.cancel(); } catch {}
     console.error(`RDAP diagnostic classification [UNSUPPORTED_TLD]: endpoint host ${endpointHostname}, HTTP ${httpStatus}`);
     return {
       status: 'unsupported',
@@ -980,6 +974,7 @@ export async function performRdapLookup(
   }
 
   if (!response.ok) {
+    try { await response.body?.cancel(); } catch {}
     console.error(`RDAP diagnostic classification [HTTP_ERROR]: endpoint host ${endpointHostname}, HTTP ${httpStatus}, Content-Type: ${contentType}`);
     return {
       status: 'error',

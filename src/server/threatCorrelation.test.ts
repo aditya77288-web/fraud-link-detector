@@ -1020,3 +1020,46 @@ test('Scenario 18i: PhishTank API y/n string flags recognize verified phishing c
   assert.equal(result.status, 'threat_detected');
   assert.deepEqual(result.threatTypes, ['phishing']);
 });
+
+test('BUG-007: PhishTank verified=true and valid=false is treated as clean (rejected submission), not suspicious', async () => {
+  const provider = new PhishtankProvider();
+  for (const [verified, valid] of [[true, false], ['y', 'n']] as const) {
+    const result = await provider.checkUrl('https://example.com/', {
+      apiKey: '',
+      fetchFn: async () => new Response(
+        JSON.stringify({
+          results: {
+            in_database: true,
+            valid,
+            verified,
+            phish_detail_page: 'https://phishtank.org/phish_detail.php?phish_id=999',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    });
+    assert.equal(result.status, 'clean');
+    assert.deepEqual(result.threatTypes, []);
+    assert.equal(result.rawReference, 'https://phishtank.org/phish_detail.php?phish_id=999');
+    assert.ok(result.evidence.some((e) => e.includes('not a phishing site')));
+  }
+});
+
+test('BUG-007: PhishTank verified=false and valid=true remains suspicious (unverified), never confirmed threat or clean', async () => {
+  const provider = new PhishtankProvider();
+  const result = await provider.checkUrl('https://pending.example/login', {
+    apiKey: '',
+    fetchFn: async () => new Response(
+      JSON.stringify({
+        results: {
+          in_database: true,
+          valid: true,
+          verified: false,
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ),
+  });
+  assert.equal(result.status, 'suspicious');
+  assert.deepEqual(result.threatTypes, ['unverified_phishing_submission']);
+});

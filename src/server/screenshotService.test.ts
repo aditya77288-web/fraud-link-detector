@@ -362,3 +362,97 @@ test('captureWebsiteScreenshot: Supports a public IPv6 literal target', async ()
   assert.equal(result.status, 200);
   assert.equal(result.body.status, 'success');
 });
+
+test('captureWebsiteScreenshot SSRF: Blocks non-canonical IPv4 literals, hex IPv4-mapped IPv6, and trailing-dot localhost', async () => {
+  const targets = [
+    'http://0x7f000001/',
+    'http://2130706433/',
+    'http://0177.0.0.1/',
+    'http://127.1/',
+    'http://localhost./',
+    'http://metadata.google.internal./',
+    'http://[0::ffff:7f00:1]/',
+    'http://[fec0::1]/',
+    'http://[fd00::1]/',
+    'http://[::1]/',
+  ];
+  for (const target of targets) {
+    const result = await captureWebsiteScreenshot(target, undefined, async () => {
+      throw new Error(`Provider should never be called for ${target}`);
+    }, publicTestResolver);
+    assert.equal(result.status, 400, `Expected 400 for ${target}`);
+    assert.equal(result.body.status, 'blocked_special_use', `Expected blocked_special_use for ${target}`);
+  }
+});
+
+test('captureWebsiteScreenshot SSRF: Rejects CDN image URLs with embedded credentials or non-443 ports', async () => {
+  const badCdnUrls = [
+    'https://user:pass@cdn.microlink.io/mock.jpg',
+    'https://cdn.microlink.io:8080/mock.jpg',
+    'https://cdn.microlink.io:22/mock.jpg',
+  ];
+  for (const badUrl of badCdnUrls) {
+    const mockFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ data: { screenshot: { url: badUrl } } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const result = await captureWebsiteScreenshot('https://example.com', undefined, mockFetch, publicTestResolver);
+    assert.equal(result.status, 502, `Expected 502 for ${badUrl}`);
+    assert.equal(result.body.status, 'error');
+  }
+});
+
+test('captureWebsiteScreenshot: Rejects malformed JSON metadata and maps TimeoutError to 504', async () => {
+  const malformedFetch: typeof fetch = async () =>
+    new Response('{not valid json', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const malformedRes = await captureWebsiteScreenshot('https://example.com', undefined, malformedFetch, publicTestResolver);
+  assert.equal(malformedRes.status, 502);
+  assert.equal(malformedRes.body.status, 'error');
+
+  const timeoutFetch: typeof fetch = async () => {
+    const err = new Error('timed out');
+    err.name = 'TimeoutError';
+    throw err;
+  };
+  const timeoutRes = await captureWebsiteScreenshot('https://example.com', undefined, timeoutFetch, publicTestResolver);
+  assert.equal(timeoutRes.status, 504);
+  assert.equal(timeoutRes.body.status, 'timeout');
+});
+
+test('captureWebsiteScreenshot SSRF: Local mock HTTP redirect to loopback is never followed', async () => {
+  const http = await import('node:http');
+  let targetHit = false;
+  const loopbackTarget = http.createServer((_req, res) => {
+    targetHit = true;
+    res.writeHead(200, { 'Content-Type': 'image/jpeg' });
+    res.end(Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+  });
+  await new Promise<void>((resolve) => loopbackTarget.listen(0, '127.0.0.1', resolve));
+  const targetPort = (loopbackTarget.address() as { port: number }).port;
+
+  const redirector = http.createServer((_req, res) => {
+    res.writeHead(302, { Location: `http://127.0.0.1:${targetPort}/secret.jpg` });
+    res.end();
+  });
+  await new Promise<void>((resolve) => redirector.listen(0, '127.0.0.1', resolve));
+  const redirectorPort = (redirector.address() as { port: number }).port;
+
+  try {
+    const mockFetch: typeof fetch = async (input, init) => {
+      if (String(input).includes('api.microlink.io')) {
+        return new Response(JSON.stringify({
+          data: { screenshot: { url: 'https://cdn.microlink.io/redirect.jpg' } },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      // Route the injected CDN fetch to our local mock redirector with the exact init passed by screenshotService
+      return fetch(`http://127.0.0.1:${redirectorPort}/redirect.jpg`, init);
+    };
+    const result = await captureWebsiteScreenshot('https://example.com', undefined, mockFetch, publicTestResolver);
+    assert.equal(result.status, 500);
+    assert.equal(targetHit, false, 'Loopback redirect target must never be reached');
+  } finally {
+    await new Promise<void>((resolve) => redirector.close(() => resolve()));
+    await new Promise<void>((resolve) => loopbackTarget.close(() => resolve()));
+  }
+});

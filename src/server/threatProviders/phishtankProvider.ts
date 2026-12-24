@@ -133,15 +133,29 @@ export class PhishtankProvider implements ThreatProvider {
           };
         }
 
-        if (isValid === false || isVerified === false) {
+        if (isVerified === true && isValid === false) {
+          return {
+            providerId: this.id,
+            providerName: this.name,
+            status: 'clean',
+            threatTypes: [],
+            confidence: 70,
+            evidence: ['PhishTank reviewed a historical submission for this URL and marked it as not a phishing site.'],
+            evaluatedAt,
+            rawReference: res.phish_detail_page,
+            responseTimeMs,
+          };
+        }
+
+        if (isVerified === false) {
           return {
             providerId: this.id,
             providerName: this.name,
             status: 'suspicious',
             threatTypes: ['unverified_phishing_submission'],
             confidence: 60,
-            evidence: ['URL is present in PhishTank but is not currently both verified and valid.'],
-          evaluatedAt,
+            evidence: ['URL is present in PhishTank as an unverified submission pending community review.'],
+            evaluatedAt,
             rawReference: res.phish_detail_page,
             responseTimeMs,
           };
