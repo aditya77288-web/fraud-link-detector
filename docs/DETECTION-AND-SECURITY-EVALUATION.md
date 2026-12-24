@@ -301,3 +301,20 @@ This addendum supersedes the earlier production status statements for SEC-002 an
 - The production probe changed only rate-limit counters that expire normally. No source code, environment variables, secrets, Firewall rules, CSP, threat-intelligence configuration, SSRF protections, or UI were changed.
 - The temporary Vercel Sandbox was stopped after the test.
 - **SEC-002 and SEC-003 are closed as verified for the current production deployment.** This does not certify unrelated security boundaries such as Microlink's provider-side SSRF behavior.
+
+
+## Authoritative production recheck — 2026-12-24 (post-PR #46)
+
+This section supersedes conflicting earlier dated snapshots for current status. See [Production Security Recheck](PRODUCTION-SECURITY-STATUS-2026-12-24.md) for evidence and completion criteria.
+
+- **Upstash shared Redis (SEC-002): VERIFIED** — both Sensitive Production variables are present; Redis PING returned PONG; a controlled 61-request validation-only test produced HTTP 429 on request 61 with an expiring SHA-256-derived shared counter.
+- **Effective client IP (SEC-003): PASS for tested production ingress** — spoofed forwarding headers did not create distinct limiter identities; `TRUST_PROXY=1` is configured for the single Vercel proxy hop. Revalidate after any topology change.
+- **CSP (SEC-016): ENFORCING IN PRODUCTION** — live responses include the enforcing policy with the exact inline theme script hash. Earlier report-only statements are historical.
+- **Production health and discovery:** live `/api/health` and `/api/` returned HTTP 200; homepage returned HTTP 200 and standard security headers were present.
+- **Latest CI repair:** PR #46 aligned the development-only `@types/react` declaration with the committed lockfile after CI failed `npm ci`. PR CI passed install, audit, automated tests, type-check, build, and smoke test. Post-merge CI and deployment verification are tracked separately.
+- **Microlink (SEC-001): INCONCLUSIVE** — vendor authorized limited testing, but the controlled redirect tests received HTTP 429 `ERATE`; a follow-up allowance/sandbox request has no reply as of this recheck. Do not bypass quota or claim a provider-side SSRF pass.
+- **Vercel managed firewall categories (SEC-010): OWNER REVIEW REQUIRED** — GEN, RCE, SQLi, and XSS are enabled in log mode; the API rate-limit rule remains active and denies above 180 requests per client IP per 60 seconds. No managed-rule enforcement change was made.
+- **Residual URL redaction (SEC-004):** existing defenses cover known sensitive patterns and opaque token-like values, but arbitrary short secrets in unknown formats cannot be guaranteed detectable.
+- **Provider credentials:** environment-variable presence alone does not establish that a provider key is valid. Unconfigured/unavailable threat-intelligence providers must not be reported as clean.
+
+No changes to CSP, threat-intelligence provider configuration, SSRF protections, application UI, or Firewall enforcement were made during this recheck.
