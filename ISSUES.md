@@ -1,11 +1,14 @@
 # Repository Issue Register
 
-Reviewed baseline (GitHub Actions): CI #238 passed on `main` commit `41d356a6ca107b3f1fa44a44f65bb0e31de59729`; CI #239 failed `npm ci` on `9150d1a720ca915af043ed2d03c51f4112deafb1` due to `@rolldown/binding-*` lockfile drift; CI #240 passed on Dependabot commit `ccdaa2db742f601193401417760eca05482e4345`.
-Final local remediation date: 2026-12-23 (no `.git` metadata or push access in this environment, so local remediation changes below are **locally verified only** and do not yet have a new commit hash or CI run).
+**Authoritative production status — 2026-12-24:** See [Production Security Recheck](docs/PRODUCTION-SECURITY-STATUS-2026-12-24.md). This current-status note supersedes conflicting historical snapshots below.
 
-This register separates fixed findings from residual risks and external configuration dependencies. Local `npm ci`, `npm test` (**344 tests across 16 suites**), standalone `src/utils/defang.test.ts` (**4 tests**), `npm run lint` (**`tsc --noEmit`** — no standalone ESLint configured), `npm run build`, and `npm audit --audit-level=high` (**0 vulnerabilities**) all passed on 2026-12-23.
+The repository's current production baseline is commit `b6d47aed5b63a1beec03b2c4dd1e8d57fec4a4b3`; the latest CI repair was merged as `6282cc6b53c66e6e6785be52a2f859d2775114cf`. The lockfile mismatch was fixed by aligning the development-only `@types/react` range with the existing lockfile. PR #46 CI passed before merge; post-merge CI and production smoke checks are being verified separately.
 
-The core application and remediation work are merged. Remaining items are external confirmations, live-credential tests, or product decisions—not uncompleted code fixes. See [`docs/DETECTION-AND-SECURITY-EVALUATION.md`](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the full Priority 1–4 verification record. The production environment inventory recorded on 2026-12-18 shows `TRUST_PROXY=1`; a Google Safe Browsing secret variable exists but its value is masked and its validity is unverified. URLhaus, PhishTank, and Upstash variables were not present in the visible production inventory. Without Upstash, the app uses bounded per-process rate limits in addition to the Vercel edge limit; if only one Upstash value is supplied, rate-limited routes fail closed with HTTP 503. Microlink retains its keyless fallback.
+Verified production controls include enforcing CSP and standard security headers, Upstash shared Redis rate limiting (controlled threshold test returned HTTP 429 with an expiring shared counter), and the controlled effective-client-IP spoofing-header test. Vercel's API edge rate-limit rule is active. Production health and API discovery return HTTP 200.
+
+**Outstanding / qualified items:** (1) Microlink redirect-to-private SSRF behavior remains inconclusive: Microlink authorized testing, but the controlled attempts hit HTTP 429 daily quota; the follow-up allowance request has no reply yet. (2) Vercel managed attack categories GEN/RCE/SQLi/XSS are enabled in log mode; enforcement requires owner review and has not been changed. (3) URL secret redaction retains a documented residual limitation for arbitrary short secrets. Google Safe Browsing variable presence does not independently prove key validity. Do not describe the project as independently security-certified.
+
+Historical issue records below preserve the original findings and dated evidence; their status statements must be interpreted alongside the authoritative 2026-12-24 addendum rather than as current environment inventory.
 
 ## Confirmed findings
 
