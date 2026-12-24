@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import routeHandler, { app as routeApp } from '../../api/[...route].js';
 import indexHandler, { app as indexApp } from '../../api/index.js';
 
@@ -70,7 +71,21 @@ test('Vercel Config: vercel.json contains valid Vite build settings and non-dest
   assert.equal(headerMap.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(headerMap.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(headerMap.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
-  assert.ok(String(headerMap.get('content-security-policy-report-only') || '').includes("default-src 'self'"));
+  const csp = String(headerMap.get('content-security-policy') || '');
+  assert.ok(csp.includes("default-src 'self'"));
+  assert.ok(csp.includes("object-src 'none'"));
+  assert.ok(!csp.includes("'unsafe-eval'"));
+  const scriptSrcDirective = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src '));
+  assert.ok(scriptSrcDirective, 'CSP must define script-src');
+  assert.ok(!scriptSrcDirective.includes("'unsafe-inline'"), 'script-src must not allow unsafe-inline');
+
+  // Drift guard: inline theme-init script hash in index.html must match CSP exactly (LF-normalized per HTML5 spec)
+  const indexHtml = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
+  const inlineScriptMatch = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(inlineScriptMatch, 'Expected inline theme-init script in index.html');
+  const normalizedScript = inlineScriptMatch[1].replace(/\r\n/g, '\n');
+  const expectedHash = `'sha256-${createHash('sha256').update(normalizedScript, 'utf8').digest('base64')}'`;
+  assert.ok(scriptSrcDirective.includes(expectedHash), `CSP script-src must include ${expectedHash}`);
 });
 
 test('Endpoint 0: GET /api returns 200 with service index and endpoints list', async () => {
@@ -105,7 +120,9 @@ test('Endpoint 1: GET /api/health returns 200 with status ok and security header
   assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(res.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
-  assert.ok((res.headers.get('content-security-policy-report-only') || '').includes("default-src 'self'"));
+  const apiCsp = res.headers.get('content-security-policy') || '';
+  assert.ok(apiCsp.includes("default-src 'self'"));
+  assert.ok(apiCsp.includes("'sha256-EkzpyoHFjR9PbR01bwhWTLbVCbvGdvAnzhZZuBTKsLM='"));
   assert.equal(res.headers.get('x-powered-by'), null);
 
   const data = await res.json();

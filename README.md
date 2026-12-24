@@ -660,7 +660,13 @@ In your Vercel project dashboard, navigate to **Settings > Environment Variables
 | `UPSTASH_REDIS_REST_URL` | Recommended for shared rate limiting across serverless instances. Use the HTTPS REST URL from your Upstash Redis database. | Production, Preview, Development |
 | `UPSTASH_REDIS_REST_TOKEN` | Secret token for the shared Upstash Redis rate limiter. | Production, Preview, Development |
 
-The production Vercel project also applies an edge firewall limit of 180 `/api` requests per client IP per minute before requests reach serverless functions. Express keeps its per-process limits as a second layer; configure both Upstash variables for shared application-level limits on other multi-instance deployments.
+The production Vercel project also applies an edge firewall limit of 180 `/api` requests per client IP per minute before requests reach serverless functions. Express keeps its bounded per-process limits as a second layer until both Upstash variables are configured in Production.
+
+To enable shared Upstash Redis rate limiting across serverless instances:
+1. Create a Redis database in the Upstash Console (region near `iad1`).
+2. Copy its **HTTPS REST URL** and **REST Token** (never commit or share the token publicly).
+3. In Vercel Dashboard → **Settings → Environment Variables**, add both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` targeting **Production** (setting only one fails closed with HTTP `503`).
+4. Redeploy Production and verify a normal request returns HTTP `200`.
 
 > **Security Note**: Environment variables in Vercel are kept strictly server-side in the Node.js Serverless runtime. They are never prefixed with `VITE_` and are never bundled into client-side JavaScript.
 
@@ -705,7 +711,7 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-Latest local audit verification (branch `security/final-audit-remediation`, 2026-12-24): **`npm test` passed 361/361 tests across 16 specifications** (0 failed, 0 skipped), standalone `src/utils/defang.test.ts` passed **4/4**, `npm ci`, `npm run lint` (`tsc --noEmit`), `npm run build`, and `npm audit --audit-level=high` (**0 vulnerabilities**) all passed. Prior committed `main` CI run #249 passed 344 tests and Production Smoke Tests run #48 passed on 2026-12-24; direct production smoke execution on 2026-12-24 passed 10/10. Local scan history uses **manual deletion only** (no automatic expiry). See [docs/DETECTION-AND-SECURITY-EVALUATION.md](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the full audit record and remaining external dependencies. Use the CI status badge above as the pass/fail source for committed runs:
+Latest verification (branch `security/proxy-csp-redis-finalization`, 2026-12-24): enforces `Content-Security-Policy` with exact SHA-256 hash `'sha256-EkzpyoHFjR9PbR01bwhWTLbVCbvGdvAnzhZZuBTKsLM='` for the inline theme-init script (verified in real headless Chrome with 0 CSP violations, 0 console errors, 4/4 fonts loaded, theme toggle + reload persistence working, and API calls returning 200), hardens `canonicalizeClientIp()` and Upstash Redis response validation, and expands automated coverage to **364 tests across 16 specifications**. Prior merged `main` CI run `#51562523267` (`78fc65b`) passed `361/361` tests; `npm ci`, `npm run lint` (`tsc --noEmit`), `npm run build`, and `npm audit --audit-level=high` (`0` vulnerabilities) all pass. See [docs/DETECTION-AND-SECURITY-EVALUATION.md](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the effective-client-IP, CSP, and Redis verification evidence and remaining external dependencies (including the local ISP DNS64/NAT64 RDAP note). Use the CI status badge above as the pass/fail source for committed runs:
 - `src/utils/urlParser.test.ts`: RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts`: Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
 - `src/utils/historyStorage.test.ts`: Local storage persistence, storage-blocked fallbacks, LRU bounds, credential/token redaction (including unknown parameter Base64/hex/prefixed tokens, URL hash fragments, and hardened malformed URL fallback covering userinfo, sensitive path segments, query/fragment secrets, and opaque fragments).
