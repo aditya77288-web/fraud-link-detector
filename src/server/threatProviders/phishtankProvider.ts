@@ -6,8 +6,10 @@ export class PhishtankProvider implements ThreatProvider {
   readonly name = 'PhishTank Community Feed';
   private static readonly ENDPOINT = 'https://checkurl.phishtank.com/checkurl/';
 
+  // The individual Check URL endpoint supports keyless lookups. A key only
+  // increases the rate limit, so this provider is available without one.
   isConfigured(): boolean {
-    return Boolean(process.env.PHISHTANK_API_KEY?.trim());
+    return true;
   }
 
   async checkUrl(url: string, options?: ProviderCheckOptions): Promise<NormalizedProviderResult> {
@@ -15,18 +17,7 @@ export class PhishtankProvider implements ThreatProvider {
     const evaluatedAt = new Date().toISOString();
     const apiKey = options?.apiKey ?? process.env.PHISHTANK_API_KEY;
 
-    if (!apiKey || !apiKey.trim()) {
-      return {
-        providerId: this.id,
-        providerName: this.name,
-        status: 'unconfigured',
-        threatTypes: [],
-        confidence: 0,
-        evidence: ['PhishTank API key is not configured on this server.'],
-        evaluatedAt,
-        responseTimeMs: 0,
-      };
-    }
+    const trimmedApiKey = apiKey?.trim();
 
     const fetchFn = options?.fetchFn ?? fetch;
     const timeoutMs = options?.timeoutMs ?? 4000;
@@ -40,7 +31,9 @@ export class PhishtankProvider implements ThreatProvider {
       const bodyData = new URLSearchParams();
       bodyData.append('url', url);
       bodyData.append('format', 'json');
-      bodyData.append('app_key', apiKey.trim());
+      if (trimmedApiKey) {
+        bodyData.append('app_key', trimmedApiKey);
+      }
 
       const response = await fetchFn(PhishtankProvider.ENDPOINT, {
           method: 'POST',
@@ -56,15 +49,20 @@ export class PhishtankProvider implements ThreatProvider {
 
       if (!response.ok) {
         await cancelProviderResponseBody(response);
+        const isRateLimited = response.status === 509 || response.status === 429;
         return {
           providerId: this.id,
           providerName: this.name,
           status: 'unavailable',
           threatTypes: [],
           confidence: 0,
-          evidence: [`PhishTank returned HTTP ${response.status}.`],
+          evidence: [
+            isRateLimited
+              ? `PhishTank rate limit reached (HTTP ${response.status}); retry later within the published limits.`
+              : `PhishTank returned HTTP ${response.status}.`,
+          ],
           evaluatedAt,
-          error: `HTTP ${response.status}`,
+          error: isRateLimited ? `HTTP ${response.status} (rate limited)` : `HTTP ${response.status}`,
           responseTimeMs,
         };
       }
