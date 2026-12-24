@@ -272,3 +272,32 @@ Scope strictly limited to: (1) effective-client-IP verification, (2) CSP enforce
 
 ### 4. Local test environment note (2026-12-24)
 - On the local Windows host, ISP DNS64/NAT64 returned `64:ff9b::/96` for external RDAP domains (`rdap.verisign.com`), so the SSRF guard correctly blocked those lookups, producing 16 environment-specific RDAP test failures (`348/364` passed locally; all new IP, CSP, and Redis tests passed). `npm ci`, `npm run lint` (`tsc --noEmit`), `npm audit --audit-level=high` (`0` vulnerabilities), and `npm run build` all exited `0`. GitHub Actions CI (`ubuntu-latest`) is authoritative for full non-NAT64 execution.
+
+
+---
+
+## Production verification addendum — 2026-12-24 (post-PR #43)
+
+This addendum supersedes the earlier production status statements for SEC-002 and SEC-003 above. Historical observations remain in place as dated audit snapshots.
+
+### SEC-002 — Upstash Redis shared rate limiting: VERIFIED
+- **Production deployment:** Vercel deployment sourced from main commit d6c011d0a0493007784304e86dddcdac0e81f490 is READY and serves the production alias.
+- **Environment configuration:** Both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are present as Sensitive variables targeting Production. Secret values were not decrypted or exposed.
+- **Database health:** The configured Upstash Redis database returned PONG.
+- **Controlled production threshold test:** 61 invalid-body POST /api/threat-check requests were sent from an isolated test environment. Requests 1–60 returned HTTP 400 (request validation), and request 61 returned HTTP 429. The matching SHA-256-derived Redis counter was 61 with an active expiry. Vercel's corresponding request detail showed an outbound Upstash REST invocation for the 429 request.
+- **Result:** Production shared Redis rate limiting is enabled and the configured threshold is enforced. The probe intentionally used invalid request bodies and did not initiate URL scanning or threat-intelligence provider calls.
+
+### SEC-003 — Production effective-client-IP and spoofed-forwarding-header test: PASS
+- **Production configuration:** Vercel environment inventory confirms TRUST_PROXY=1 for Production and Preview. The application configures Express to trust exactly one proxy hop and derives the limiter identity from canonicalized req.ip; the Redis key contains only the SHA-256 digest.
+- **Platform behavior:** Vercel's [official request-header documentation](https://vercel.com/docs/headers/request-headers) states that it overwrites incoming client-supplied X-Forwarded-For and does not forward externally supplied values, specifically to prevent IP spoofing. It also documents x-real-ip as equivalent to x-forwarded-for.
+- **Controlled live probe:** From an isolated Vercel Sandbox egress address, four invalid-body production POST /api/threat-check requests were sent: two with forged X-Forwarded-For, X-Real-IP, and Forwarded values set to documentation IP 203.0.113.41, and two with all three set to 203.0.113.42. All four returned HTTP 400 as expected.
+- **Redis correlation:** The SHA-256-derived production limiter key for the sandbox-reported public egress IP contained counter 4 with an active TTL. Redis lookups for the two forged IP identities returned no key. No raw client IP was written to Redis; no diagnostic endpoint or application logging was added.
+- **Interpretation:** All four requests shared the real egress-IP rate-limit identity despite rotating the three client-supplied forwarding headers. Together with the production TRUST_PROXY=1 configuration, Vercel's documented header overwrite behavior, and the passing local proxy tests, this is sufficient evidence that the production limiter did not accept the forged forwarding values in this controlled test.
+- **Limits:** This is a controlled verification of the tested Vercel ingress path and configuration, not a guarantee against a future proxy-chain or platform configuration change. Re-run if the ingress topology or TRUST_PROXY setting changes.
+
+### Validation and change boundary
+- GitHub Actions CI run #261 for commit d6c011d: **success**.
+- Production Smoke Tests run #53 for the same commit: **success**.
+- The production probe changed only rate-limit counters that expire normally. No source code, environment variables, secrets, Firewall rules, CSP, threat-intelligence configuration, SSRF protections, or UI were changed.
+- The temporary Vercel Sandbox was stopped after the test.
+- **SEC-002 and SEC-003 are closed as verified for the current production deployment.** This does not certify unrelated security boundaries such as Microlink's provider-side SSRF behavior.
