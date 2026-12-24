@@ -122,7 +122,11 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000, maxClientR
   cleanupTimer.unref();
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const rawIp = (req.ip || req.socket.remoteAddress || 'unknown').trim().toLowerCase();
+    // Canonicalize IPv4-mapped IPv6 addresses so ::ffff:198.51.100.42 and
+    // 198.51.100.42 share the same rate-limit bucket.
+    const mappedIpv4Match = rawIp.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+    const clientIp = mappedIpv4Match ? mappedIpv4Match[1] : rawIp;
 
     if (redisConfigIncomplete) {
       res.status(503).json({
@@ -396,6 +400,7 @@ export async function querySafeBrowsing(
     const response = await fetchFn(endpoint, {
       method: 'GET',
       headers: { Accept: 'application/x-protobuf' },
+      redirect: 'manual',
       signal: controller.signal,
     });
 

@@ -804,3 +804,206 @@ test('TRUST_PROXY=1 extracts only the rightmost trusted proxy hop and ignores sp
   }
 });
 
+test('TRUST_PROXY=false ignores spoofed X-Real-IP, Forwarded, multiple X-Forwarded-For, and malformed headers', async () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = 'false';
+  const app = createApp({ disableRateLimiting: true });
+  let observedIp: string | undefined;
+  app.get('/__test-client-ip-headers', (req, res) => {
+    observedIp = req.ip;
+    res.status(200).json({ ip: req.ip });
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const cases: Array<Record<string, string>> = [
+      { 'X-Real-IP': '203.0.113.55' },
+      { Forwarded: 'for=203.0.113.55;proto=https' },
+      { 'X-Forwarded-For': '203.0.113.1, 203.0.113.2, 198.51.100.3' },
+      { 'X-Forwarded-For': 'not-an-ip, ;;; , ' },
+    ];
+    for (const headers of cases) {
+      observedIp = undefined;
+      const response = await fetch(`http://127.0.0.1:${port}/__test-client-ip-headers`, { headers });
+      assert.equal(response.status, 200);
+      assert.equal(observedIp, '127.0.0.1');
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+  }
+});
+
+test('TRUST_PROXY=1 ignores X-Real-IP/Forwarded and prevents X-Forwarded-For spoofing from bypassing rate limits', async () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+  const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  process.env.TRUST_PROXY = '1';
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  const app = createApp({ disableRateLimiting: true });
+  const limiter = createRateLimiter(2, 60_000);
+  app.get('/__test-rate-limit', limiter, (req, res) => {
+    res.status(200).json({ ok: true, ip: req.ip });
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const send = (headers: Record<string, string>) =>
+      fetch(`http://127.0.0.1:${port}/__test-rate-limit`, { headers });
+
+    // Same rightmost proxy-appended IP (198.51.100.77), rotating spoofed leftmost XFF + X-Real-IP + Forwarded
+    const r1 = await send({
+      'X-Forwarded-For': '203.0.113.1, 198.51.100.77',
+      'X-Real-IP': '192.0.2.1',
+      Forwarded: 'for=192.0.2.1',
+    });
+    assert.equal(r1.status, 200);
+    assert.equal((await r1.json()).ip, '198.51.100.77');
+
+    const r2 = await send({
+      'X-Forwarded-For': '203.0.113.2, 198.51.100.77',
+      'X-Real-IP': '192.0.2.2',
+      Forwarded: 'for=192.0.2.2',
+    });
+    assert.equal(r2.status, 200);
+
+    const r3 = await send({
+      'X-Forwarded-For': '203.0.113.3, 198.51.100.77',
+      'X-Real-IP': '192.0.2.3',
+      Forwarded: 'for=192.0.2.3',
+    });
+    assert.equal(r3.status, 429);
+    assert.ok(r3.headers.get('retry-after'));
+
+    // Malformed X-Forwarded-For falls back safely without throwing 500
+    const rMalformed = await send({ 'X-Forwarded-For': 'garbage-value, ;;;' });
+    assert.equal(rMalformed.status, 200);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+    if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+    if (originalToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+  }
+});
+
+test('TRUST_PROXY=1 handles multiple X-Forwarded-For header lines using only the rightmost hop', async () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = '1';
+  const app = createApp({ disableRateLimiting: true });
+  let observedIp: string | undefined;
+  app.get('/__test-multi-xff', (req, res) => {
+    observedIp = req.ip;
+    res.status(200).json({ ip: req.ip });
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const ip = await new Promise<string>((resolve, reject) => {
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port,
+        path: '/__test-multi-xff',
+        method: 'GET',
+        headers: { 'X-Forwarded-For': ['203.0.113.10', '203.0.113.11', '198.51.100.88'] },
+      }, (res) => {
+        let body = '';
+        res.on('data', (chunk) => { body += chunk; });
+        res.on('end', () => resolve(JSON.parse(body).ip));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(ip, '198.51.100.88');
+    assert.equal(observedIp, '198.51.100.88');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+  }
+});
+
+test('TRUST_PROXY parser trims whitespace, handles case-insensitivity, and fails closed on invalid numbers', () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    process.env.TRUST_PROXY = '  1  ';
+    assert.equal(createApp({ disableRateLimiting: true }).get('trust proxy'), 1);
+
+    process.env.TRUST_PROXY = 'FALSE';
+    assert.equal(createApp({ disableRateLimiting: true }).get('trust proxy'), false);
+
+    process.env.TRUST_PROXY = '';
+    assert.equal(createApp({ disableRateLimiting: true }).get('trust proxy'), false);
+
+    for (const invalid of ['-1', '1.5', 'NaN', 'Infinity']) {
+      process.env.TRUST_PROXY = invalid;
+      assert.equal(createApp({ disableRateLimiting: true }).get('trust proxy'), false);
+    }
+  } finally {
+    console.error = originalError;
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+  }
+});
+
+test('createRateLimiter: Canonicalizes IPv4-mapped IPv6 and IPv4 to the same rate-limit bucket', async () => {
+  const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  try {
+    const limiter = createRateLimiter(2, 60_000);
+    const call = async (ip: string) => {
+      let nextCalled = false;
+      let statusCode = 200;
+      const req = { ip, socket: { remoteAddress: ip } } as unknown as Parameters<typeof limiter>[0];
+      const res = {
+        status(code: number) { statusCode = code; return this; },
+        json() { return this; },
+        setHeader() { return this; },
+      } as unknown as Parameters<typeof limiter>[1];
+      await limiter(req, res, (() => { nextCalled = true; }) as Parameters<typeof limiter>[2]);
+      return { nextCalled, statusCode };
+    };
+
+    assert.equal((await call('198.51.100.42')).nextCalled, true);
+    assert.equal((await call('::ffff:198.51.100.42')).nextCalled, true);
+    const third = await call('198.51.100.42');
+    assert.equal(third.statusCode, 429);
+    assert.equal(third.nextCalled, false);
+  } finally {
+    if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+    if (originalToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+  }
+});
+
+test('querySafeBrowsing: Uses redirect manual and treats unexpected 302 as unavailable (never clean)', async () => {
+  let observedRedirect: RequestRedirect | undefined;
+  const mockFetch: typeof fetch = async (_url, options) => {
+    observedRedirect = options?.redirect;
+    return new Response(null, {
+      status: 302,
+      headers: { Location: 'https://attacker.example/steal-key' },
+    });
+  };
+  const result = await querySafeBrowsing('https://example.com', 'secret-gsb-key', mockFetch);
+  assert.equal(observedRedirect, 'manual');
+  assert.equal(result.status, 502);
+  assert.equal(result.body.checked, false);
+  assert.equal(result.body.isThreat, undefined);
+  assert.ok(!JSON.stringify(result.body).includes('secret-gsb-key'));
+});
+

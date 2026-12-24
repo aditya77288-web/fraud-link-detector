@@ -86,6 +86,8 @@ async function fetchPinnedHttpsUrl(
   const address = addresses[0];
   const family = isIP(address);
   if (!address || family === 0) throw new Error('No validated address available.');
+  const unbracketedHost = parsed.hostname.replace(/^\[|\]$/g, '');
+  const sniServername = isIP(unbracketedHost) === 0 ? unbracketedHost : undefined;
 
   return await new Promise<Response>((resolve, reject) => {
     const pinnedLookup = ((
@@ -102,12 +104,12 @@ async function fetchPinnedHttpsUrl(
 
     const request = httpsRequest({
       protocol: 'https:',
-      hostname: parsed.hostname,
+      hostname: unbracketedHost,
       port: parsed.port || 443,
       path: `${parsed.pathname}${parsed.search}`,
       method: 'GET',
       headers: { Accept: 'image/jpeg, image/png, image/webp' },
-      servername: parsed.hostname,
+      servername: sniServername,
       rejectUnauthorized: true,
       lookup: pinnedLookup,
       signal,
@@ -415,6 +417,28 @@ export async function captureWebsiteScreenshot(
         };
       }
 
+      if (parsedImgUrl.username || parsedImgUrl.password) {
+        clearTimeout(timeoutId);
+        return {
+          status: 502,
+          body: {
+            status: 'error',
+            error: 'Screenshot provider returned an image URL with embedded credentials.',
+          },
+        };
+      }
+
+      if (parsedImgUrl.port && parsedImgUrl.port !== '443') {
+        clearTimeout(timeoutId);
+        return {
+          status: 502,
+          body: {
+            status: 'error',
+            error: 'Screenshot provider returned an image URL using a non-standard port.',
+          },
+        };
+      }
+
       const imgHost = parsedImgUrl.hostname.toLowerCase();
       const validatedImageAddresses = await resolvePublicScreenshotAddresses(imgHost, hostResolver);
       if (!validatedImageAddresses) {
@@ -505,7 +529,7 @@ export async function captureWebsiteScreenshot(
   } catch (err: unknown) {
     clearTimeout(timeoutId);
     const error = err as Error;
-    if (error.name === 'AbortError') {
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') {
       return {
         status: 504,
         body: {

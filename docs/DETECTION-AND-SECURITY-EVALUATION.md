@@ -178,3 +178,35 @@ The remaining external dependencies cannot be truthfully marked complete from th
 - HTTP 509 and 429 responses remain `unavailable` and are not interpreted as clean. No automatic retry or rate-limit bypass is implemented. The existing request timeout, abort propagation, bounded response parsing, and generic network-error handling remain in place.
 - Automated regression coverage now checks keyless request construction, keyed request construction, keyless orchestration, verified phishing, clean results, invalid responses, timeout handling, and HTTP 509 handling.
 - Keyless availability does not imply unlimited or high-volume access. Production behavior still requires a controlled live request to establish current provider reachability and rate-limit headers; automated mock tests do not establish live provider compatibility.
+
+
+## Final security audit and remediation — 2026-12-24 (`security/final-audit-remediation`)
+
+### Code fixes implemented and regression-tested
+- **`src/server/dnsRecon.ts` (`SEC-021`, Medium):** Rewrote `isSpecialUseIpv6()` to parse IPv6 addresses into canonical 128-bit values before range checks (stripping brackets and `%zone` IDs) and fail closed on malformed IPv6 strings. Fixes bypasses for non-canonical/expanded hex IPv4-mapped IPv6 (`0::ffff:7f00:1`, `0000:0000:0000:0000:0000:ffff:7f00:0001`, `0000:0000:0000:0000:0000:ffff:a9fe:a9fe`, `::0:ffff:c0a8:0101`, `0::ffff:0a00:0001`), adds deprecated site-local `fec0::/10` and IPv4-translated `::ffff:0:0:0/96`, and preserves public IPv4-mapped (`::ffff:93.184.216.34`) and global IPv6 (`2001:4860:4860::8888`) handling.
+- **`src/server/dnsRecon.ts` (`SEC-022`, Medium):** `isSpecialUseHostname()` now strips trailing DNS root dots and blocks `home.arpa` / `*.home.arpa`, closing bypasses such as `localhost.`, `sub.localhost.`, `metadata.google.internal.`, `printer.local.`, and `127.0.0.1.`.
+- **`src/server/dnsRecon.ts` (`SEC-023`, Low):** `performRdapLookup()` now cancels unread response bodies on 3xx redirects and non-OK responses (404/501/5xx) to prevent retaining upstream sockets.
+- **`src/server/screenshotService.ts` (`SEC-024`, Low):** CDN image URL validation now rejects embedded credentials (`user:pass@`) and non-443 ports; `fetchPinnedHttpsUrl()` omits TLS SNI for literal IP addresses per RFC 6066; `TimeoutError` now maps to HTTP `504` alongside `AbortError`.
+- **`src/server/app.ts` (`SEC-025`, Low):** Hardened `TRUST_PROXY` parsing (trim, case-insensitive `false`/`true`, empty string as `false`, unsigned integer hop counts only, invalid numeric values fail closed to `false`, warns on `TRUST_PROXY=true`). Restricted `x-vercel-original-url` / `x-matched-path` fallback recovery strictly to known `/api/<endpoint>` paths without `..` or `\`.
+- **`src/server/safeBrowsing.ts` (`SEC-026`, Low):** `createRateLimiter()` canonicalizes IPv4-mapped IPv6 addresses (`::ffff:x.x.x.x` → `x.x.x.x`) so both representations share the same bucket. `querySafeBrowsing()` sets `redirect: 'manual'` so unexpected 3xx responses fail closed as `502 unavailable` without forwarding the API key.
+
+### Automated verification (local branch `security/final-audit-remediation`)
+- `npm ci`: passed (144 packages added, 0 vulnerabilities).
+- `npm test`: **359 tests, 359 passed, 0 failed, 0 skipped** across 16 test specifications (+15 new security regression tests vs 344).
+- Standalone `src/utils/defang.test.ts`: **4 tests, 4 passed, 0 failed**.
+- `npm run lint` (`tsc --noEmit`): passed (exit 0).
+- `npm audit --audit-level=high`: **0 vulnerabilities**.
+- `npm run build` (`vite build`): passed (345 ms).
+
+### Live production verification (2026-12-24, `https://fraud-link-detector-phi.vercel.app`)
+- **HTTP → HTTPS enforcement:** `http://fraud-link-detector-phi.vercel.app/api/health` returned `HTTP 308` redirecting to HTTPS.
+- **Security headers (PASS):** `/` and `/api/health` returned `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and no `X-Powered-By`. API routes (`/api/health`, `/api/`, `/api/nonexistent-security-check`) returned `Cache-Control: no-store`. `Content-Security-Policy` remains unconfigured (`SEC-016`).
+- **Production smoke script (`scripts/production-smoke.mjs`):** **10 passed, 0 failed**.
+- **Threat-intelligence live check (1 request, `POST /api/threat-intel` for `https://example.com`):**
+  - `google_safe_browsing`: `clean` (74 ms)
+  - `urlhaus`: `clean` (566 ms) — confirms URLhaus is now configured and reachable in production.
+  - `phishtank`: `suspicious` (126 ms) — overall `Suspicious Intelligence` (confidence 65), `0` unavailable, `0` unconfigured.
+  - **Accuracy observation (`BUG-007`, Low / not altered):** PhishTank's `checkurl` API defines `verified: true, valid: false` as a community-verified *non-phish* (rejected/false-positive submission), whereas `phishtankProvider.ts` currently returns `suspicious` whenever `isValid === false || isVerified === false`. Because `example.com` returned `suspicious`, owner review is recommended before changing verified-invalid handling.
+- **Microlink SSRF redirect testing (`SEC-001`):** **BLOCKED / INCONCLUSIVE** for live provider testing (daily quota previously returned HTTP 429 `ERATE`; not bypassed). Local mock server and redirect-inspector SSRF tests all passed, but do not substitute for live vendor-side redirect verification.
+- **Production `TRUST_PROXY=1` spoofing probe (`SEC-003`):** **INCONCLUSIVE** on production ingress (effective client IP is not exposed in HTTP responses); **PASS** locally across normal, spoofed `X-Forwarded-For`, spoofed `X-Real-IP`, spoofed `Forwarded`, multiple `X-Forwarded-For` header lines, malformed headers, and rate-limit enforcement tests.
+- **Scan-history retention policy (`SEC-017`):** Retained as **manual deletion only**; no automatic expiry added.

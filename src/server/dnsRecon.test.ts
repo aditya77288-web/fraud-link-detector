@@ -928,3 +928,48 @@ test('RDAP Logging: INVALID_REDIRECT_URL omits raw Location header, credentials,
     console.error = originalConsoleError;
   }
 });
+
+// 35. SSRF Hardening: Non-canonical hex IPv4-mapped IPv6, site-local, zone IDs, and malformed IPv6
+test('SSRF IPv6 Guard: Blocks non-canonical hex IPv4-mapped, site-local, translated, zone-ID, and malformed IPv6', () => {
+  const blockedAddresses = [
+    '0::ffff:7f00:1',
+    '0000:0000:0000:0000:0000:ffff:7f00:0001',
+    '0000:0000:0000:0000:0000:ffff:a9fe:a9fe',
+    '::0:ffff:c0a8:0101',
+    '0::ffff:0a00:0001',
+    '::ffff:0:127.0.0.1',
+    'fec0::1',
+    '::1%eth0',
+    'fe80::1%eth0',
+    '::ggg',
+  ];
+  for (const addr of blockedAddresses) {
+    assert.equal(isSpecialUseIpv6(addr), true, `Expected IPv6 ${addr} to be blocked`);
+  }
+
+  // Public addresses must remain allowed
+  assert.equal(isSpecialUseIpv6('::ffff:93.184.216.34'), false);
+  assert.equal(isSpecialUseIpv6('2001:4860:4860::8888'), false);
+});
+
+// 36. SSRF Hardening: Trailing-dot special-use hostnames and home.arpa
+test('SSRF Hostname Guard: Blocks trailing-dot special-use hostnames and home.arpa', () => {
+  const blockedHosts = [
+    'localhost.',
+    'sub.localhost.',
+    'metadata.google.internal.',
+    'printer.local.',
+    'service.test.',
+    'foo.invalid.',
+    'bar.example.',
+    'home.arpa',
+    'router.home.arpa.',
+    '127.0.0.1.',
+    '[::1]',
+  ];
+  for (const host of blockedHosts) {
+    assert.equal(isSpecialUseHostname(host), true, `Expected hostname ${host} to be blocked`);
+  }
+  assert.equal(isSpecialUseHostname('example.com'), false);
+  assert.equal(isSpecialUseHostname('example.com.'), false);
+});
