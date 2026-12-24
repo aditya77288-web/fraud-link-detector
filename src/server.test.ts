@@ -4,6 +4,7 @@ import {
   validateThreatCheckUrl,
   querySafeBrowsing,
   createRateLimiter,
+  canonicalizeClientIp,
 } from './server/safeBrowsing.js';
 import http from 'node:http';
 import { createApp } from './server/app.js';
@@ -1005,5 +1006,149 @@ test('querySafeBrowsing: Uses redirect manual and treats unexpected 302 as unava
   assert.equal(result.body.checked, false);
   assert.equal(result.body.isThreat, undefined);
   assert.ok(!JSON.stringify(result.body).includes('secret-gsb-key'));
+});
+
+test('canonicalizeClientIp: Normalizes dotted, expanded, and hex IPv4-mapped IPv6 to IPv4', () => {
+  assert.equal(canonicalizeClientIp('198.51.100.42'), '198.51.100.42');
+  assert.equal(canonicalizeClientIp('::ffff:198.51.100.42'), '198.51.100.42');
+  assert.equal(canonicalizeClientIp('0:0:0:0:0:ffff:198.51.100.42'), '198.51.100.42');
+  assert.equal(canonicalizeClientIp('::ffff:c633:642a'), '198.51.100.42');
+  assert.equal(canonicalizeClientIp('0::FFFF:C633:642A'), '198.51.100.42');
+  assert.equal(canonicalizeClientIp('[::ffff:198.51.100.42]'), '198.51.100.42');
+  assert.equal(canonicalizeClientIp(''), 'unknown');
+});
+
+test('TRUST_PROXY=1 handles missing forwarded headers by falling back to direct socket IP', async () => {
+  const originalTrustProxy = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = '1';
+  const app = createApp({ disableRateLimiting: true });
+  let observedIp: string | undefined;
+  app.get('/__test-no-fwd', (req, res) => {
+    observedIp = req.ip;
+    res.status(200).json({ ip: req.ip });
+  });
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const response = await fetch(`http://127.0.0.1:${port}/__test-no-fwd`);
+    assert.equal(response.status, 200);
+    assert.equal(observedIp, '127.0.0.1');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    if (originalTrustProxy === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = originalTrustProxy;
+  }
+});
+
+test('createRateLimiter: Complete Upstash Redis matrix (token-only, 429, 503 unavailable, timeout, malformed, hashed IP, no token leak)', async () => {
+  const originalUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const originalToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const originalFetch = globalThis.fetch;
+
+  const invoke = async (limiter: ReturnType<typeof createRateLimiter>, ip: string) => {
+    let nextCalled = false;
+    let statusCode = 200;
+    let body: unknown;
+    const headers = new Map<string, string>();
+    const req = { ip, socket: { remoteAddress: ip } } as unknown as Parameters<typeof limiter>[0];
+    const res = {
+      status(code: number) { statusCode = code; return this; },
+      json(payload: unknown) { body = payload; return this; },
+      setHeader(name: string, value: string) { headers.set(name.toLowerCase(), String(value)); return this; },
+    } as unknown as Parameters<typeof limiter>[1];
+    await limiter(req, res, (() => { nextCalled = true; }) as Parameters<typeof limiter>[2]);
+    return { nextCalled, statusCode, body, headers };
+  };
+
+  try {
+    // 1. Token-only partial config fails closed with 503 and never leaks token
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'super-secret-upstash-token';
+    const tokenOnly = await invoke(createRateLimiter(2, 60_000), '198.51.100.30');
+    assert.equal(tokenOnly.statusCode, 503);
+    assert.equal(tokenOnly.nextCalled, false);
+    assert.ok(!JSON.stringify(tokenOnly.body).includes('super-secret-upstash-token'));
+
+    // 2. Non-HTTPS Redis URL fails closed with 503
+    process.env.UPSTASH_REDIS_REST_URL = 'http://insecure.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'super-secret-upstash-token';
+    const httpUrl = await invoke(createRateLimiter(2, 60_000), '198.51.100.30');
+    assert.equal(httpUrl.statusCode, 503);
+    assert.equal(httpUrl.nextCalled, false);
+
+    // 3. Valid HTTPS Redis config: hashes IP (never sends raw IP in key), returns 429 with Retry-After when exceeded
+    process.env.UPSTASH_REDIS_REST_URL = 'https://example.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'super-secret-upstash-token';
+    let capturedCommand: string[] = [];
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+      capturedCommand = JSON.parse(String(init?.body || '[]')) as string[];
+      return new Response(JSON.stringify({ result: [3, 45000] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+    const exceeded = await invoke(createRateLimiter(2, 60_000), '198.51.100.42');
+    assert.equal(exceeded.statusCode, 429);
+    assert.equal(exceeded.nextCalled, false);
+    assert.equal(exceeded.headers.get('retry-after'), '45');
+    assert.ok(!capturedCommand[3].includes('198.51.100.42'), 'Redis key must hash client IP instead of storing raw IP');
+    assert.match(capturedCommand[3], /^fraud-link-detector:rate:2:60000:[a-f0-9]{64}$/);
+    assert.ok(capturedCommand[1].includes('PEXPIRE'), 'Redis Lua script must set window expiry');
+
+    // 4. Redis HTTP 500 -> fail closed 503
+    globalThis.fetch = (async () => new Response('down', { status: 500 })) as typeof fetch;
+    const down = await invoke(createRateLimiter(2, 60_000), '198.51.100.42');
+    assert.equal(down.statusCode, 503);
+    assert.equal(down.nextCalled, false);
+    assert.ok(!JSON.stringify(down.body).includes('super-secret-upstash-token'));
+
+    // 5. Redis timeout -> fail closed 503
+    globalThis.fetch = (async () => {
+      const err = new Error('timed out');
+      err.name = 'TimeoutError';
+      throw err;
+    }) as typeof fetch;
+    const timedOut = await invoke(createRateLimiter(2, 60_000), '198.51.100.42');
+    assert.equal(timedOut.statusCode, 503);
+    assert.equal(timedOut.nextCalled, false);
+
+    // 6. Malformed Redis results (non-array, zero count, NaN ttl) -> fail closed 503
+    for (const badPayload of [
+      { result: 'invalid' },
+      { result: [0, 60000] },
+      { result: [1.5, 60000] },
+      { result: [1, 'not-a-number'] },
+    ]) {
+      globalThis.fetch = (async () => new Response(JSON.stringify(badPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+      const malformed = await invoke(createRateLimiter(2, 60_000), '198.51.100.42');
+      assert.equal(malformed.statusCode, 503, `Expected 503 for payload ${JSON.stringify(badPayload)}`);
+      assert.equal(malformed.nextCalled, false);
+    }
+
+    // 7. Two independent limiter instances share the same Redis counter when mocked against shared state
+    let sharedCount = 0;
+    globalThis.fetch = (async () => {
+      sharedCount += 1;
+      return new Response(JSON.stringify({ result: [sharedCount, 60000] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+    const instanceA = createRateLimiter(2, 60_000);
+    const instanceB = createRateLimiter(2, 60_000);
+    assert.equal((await invoke(instanceA, '198.51.100.99')).statusCode, 200);
+    assert.equal((await invoke(instanceB, '::ffff:198.51.100.99')).statusCode, 200);
+    assert.equal((await invoke(instanceA, '198.51.100.99')).statusCode, 429);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = originalUrl;
+    if (originalToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = originalToken;
+  }
 });
 

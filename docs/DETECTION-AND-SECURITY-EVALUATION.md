@@ -236,3 +236,39 @@ This addendum supersedes any earlier "current" or "not yet deployed" statements 
 ### Current readiness conclusion
 
 The code remediation is merged and production-deployed; current main CI and production smoke workflows pass. The application is operational. The security audit is **not fully independently verified**: live Microlink SSRF behavior and production effective-client-IP handling remain inconclusive. CSP is report-only, not enforcing. These limitations are explicit and must not be described as completed security certification.
+
+
+---
+
+## Three-task security finalization — 2026-12-24 (`security/proxy-csp-redis-finalization`)
+
+Scope strictly limited to: (1) effective-client-IP verification, (2) CSP enforcement, and (3) Upstash Redis shared rate limiting.
+
+### 1. Effective-client-IP verification (`SEC-003`)
+- **Hardening added (`src/server/safeBrowsing.ts`):** Extracted and exported `canonicalizeClientIp()` to normalize dotted (`::ffff:198.51.100.42`), expanded (`0:0:0:0:0:ffff:198.51.100.42`), and hex (`::ffff:c633:642a`, `0::FFFF:C633:642A`) IPv4-mapped IPv6 addresses, bracketed literals, zone IDs, and empty values (`unknown`).
+- **Local automated tests (`src/server.test.ts`) — PASS:** Normal request, spoofed `X-Forwarded-For`, spoofed `X-Real-IP`, spoofed `Forwarded`, multiple `X-Forwarded-For` values/header lines, malformed forwarding headers, missing forwarded headers, IPv4-mapped IPv6 canonicalization, invalid `TRUST_PROXY` configs (`-1`, `1.5`, `NaN`, `Infinity`, `''`, whitespace, case-insensitivity), and rate-limit enforcement under `TRUST_PROXY=1`.
+- **Trusted proxy assumption:** Production sets `TRUST_PROXY=1` matching Vercel's single edge proxy hop. Vercel documents overwriting client-supplied `X-Forwarded-For`. No diagnostic endpoint exposing client IPs was added, and `TRUST_PROXY` was not changed.
+- **Production ingress verification:** **INCONCLUSIVE** — HTTP responses intentionally omit resolved client IP, and Vercel Hobby 30-minute runtime logs returned no entries. Local tests cannot substitute for direct production ingress observation.
+
+### 2. Content Security Policy (CSP) enforcement (`SEC-016`)
+- **Updated policy (`vercel.json` and `src/server/app.ts`):**
+  `default-src 'self'; script-src 'self' 'sha256-EkzpyoHFjR9PbR01bwhWTLbVCbvGdvAnzhZZuBTKsLM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'`
+- **Inline script authorization:** Computed exact LF-normalized SHA-256 hash (`sha256-EkzpyoHFjR9PbR01bwhWTLbVCbvGdvAnzhZZuBTKsLM=`) matching both `index.html` and live production HTML (`https://fraud-link-detector-phi.vercel.app/`). No `'unsafe-inline'`, no `'unsafe-eval'`, and no wildcards in `script-src`. Verified production HTML does **not** include `vercel.live` (only Vercel preview deployments inject the feedback script).
+- **Drift guard (`src/server/vercelApi.test.ts`):** Automated test recomputes the SHA-256 hash of the inline script in `index.html` and asserts `script-src` includes it and forbids `'unsafe-inline'` and `'unsafe-eval'`.
+- **Real headless Chrome verification (CDP, production `npm run build` + `NODE_ENV=production`):**
+  - Stage 1 (`Content-Security-Policy-Report-Only`): **PASS** — 0 CSP violations, 0 console errors, 0 exceptions, 0 network failures; all 4 fonts loaded (`Schibsted Grotesk`, `Recursive`, `Source Code Pro`, `Material Symbols Outlined`); dark→light theme toggle persisted across reload via the hashed inline script; `/api/health`, `/manifest.json`, `/icon.svg`, and `POST /api/threat-check` returned HTTP 200.
+  - Stage 2 (enforcing `Content-Security-Policy`): **PASS** — identical results: 0 CSP violations, 0 console errors, 0 exceptions, 0 network failures; all 4 fonts loaded; theme toggle + reload persistence worked; API calls returned HTTP 200; all other security headers preserved.
+- **Status:** Promoted to enforcing `Content-Security-Policy` on branch `security/proxy-csp-redis-finalization` (not yet deployed to production until PR merge). Note: `style-src` retains `'unsafe-inline'` for React inline style attributes.
+
+### 3. Upstash Redis shared rate limiting (`SEC-002`)
+- **Hardening added (`src/server/safeBrowsing.ts`):** Trimmed `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, enforced integer `count >= 1` and finite `ttl` on Redis Lua responses, and reused `canonicalizeClientIp()` prior to SHA-256 hashing. Preserved atomic `INCR`/`PEXPIRE` Lua script, 2,000 ms timeout, HTTPS-only URL requirement, `Retry-After` header on HTTP 429, fail-closed HTTP 503 on partial/invalid/unavailable/timeout/malformed Redis responses, and bounded per-process fallback when both variables are absent.
+- **Automated test matrix (`src/server.test.ts`) — PASS:** Both vars configured, both absent (bounded fallback), URL-only (`503`), token-only (`503`), non-HTTPS URL (`503`), Redis exceeded (`429` + `Retry-After`), SHA-256 hashed IP key (raw IP absent), `PEXPIRE` window expiry, Redis HTTP 500 (`503`), timeout (`503`), malformed payloads (`503`), no credential leak, and shared counter across two independent limiter instances.
+- **Live Upstash status:** **BLOCKED** — `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are absent from the Vercel Production environment inventory. Production remains protected by Vercel's edge rule (`180 req/60s/IP` on `/api`) plus bounded per-process fallback. No fake credentials were created.
+- **Setup steps (when ready to enable):**
+  1. Sign in to Upstash Console → **Create Database** (Redis, regional close to `iad1`).
+  2. Copy the **HTTPS REST URL** and **REST Token** from the database details page (do **not** paste the token into chat or commit it to Git).
+  3. In Vercel Dashboard → **Project Settings → Environment Variables**, add both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as **Sensitive** targeting **Production** (add both together—setting only one triggers fail-closed HTTP `503`).
+  4. Redeploy Production and verify a single API request returns HTTP `200` (and confirm `429` behavior in a controlled staging check).
+
+### 4. Local test environment note (2026-12-24)
+- On the local Windows host, ISP DNS64/NAT64 returned `64:ff9b::/96` for external RDAP domains (`rdap.verisign.com`), so the SSRF guard correctly blocked those lookups, producing 16 environment-specific RDAP test failures (`348/364` passed locally; all new IP, CSP, and Redis tests passed). `npm ci`, `npm run lint` (`tsc --noEmit`), `npm audit --audit-level=high` (`0` vulnerabilities), and `npm run build` all exited `0`. GitHub Actions CI (`ubuntu-latest`) is authoritative for full non-NAT64 execution.
