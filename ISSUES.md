@@ -120,3 +120,20 @@ Optional roadmap items from the supplied audit (report export, image sharing, fa
 - **Production build:** `npm run build` (`vite build`) passed cleanly.
 - **New artifacts:** `src/utils/detectionEvaluation.ts`, `src/utils/detectionEvaluation.test.ts`, `scripts/evaluate-detection.ts`, and `docs/DETECTION-AND-SECURITY-EVALUATION.md`.
 
+
+
+## Current status reconciliation — 2026-12-24 (PR #41)
+
+The opening baseline and older entries above are historical snapshots. They are superseded by the following current state:
+
+- PR #41 (`security/final-audit-remediation`) is merged into `main`; merge commit `78fc65b2ad882a17c148853e3871024f5e13801b`.
+- Vercel production deployment `dpl_G4nnqeZ36P798XPe4DahhLFxp7Ek` is READY and sourced from that commit.
+- Current main CI run #51562523267 and Production Smoke Tests run #51562523291 both completed successfully.
+- PR #41 reports 361/361 automated tests passed across 16 specifications, plus 4/4 standalone defang tests; dependency audit reported 0 vulnerabilities, TypeScript check and production build passed.
+- SEC-021 through SEC-026, BUG-007, and CSP Report-Only rollout are merged and deployed. CSP remains report-only; enforcement is not enabled.
+- Microlink live redirect-to-private-address verification remains BLOCKED / INCONCLUSIVE due to vendor quota. Local mock tests do not establish vendor-side behavior.
+- Production effective-client-IP verification remains INCONCLUSIVE; six local spoofed-header scenarios passed.
+- Production has URLhaus and Google Safe Browsing key variables present; PhishTank keyless mode is supported. Upstash shared Redis variables are absent; bounded per-process limits and the Vercel edge rule remain in use.
+- Scan-history retention remains manual deletion only.
+
+Do not treat the two inconclusive external security checks as passed or describe this repository as independently security-certified.
