@@ -146,3 +146,26 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 - **Microlink authorization follow-up:** Gmail search found only the original sent request to `hello@microlink.io`; no vendor reply was present. No Microlink production probing was performed.
 - **Provider credential requirements checked against current official documentation:** URLhaus Community API requires an abuse.ch Auth-Key. PhishTank's individual `/checkurl/` lookup accepts an optional `app_key` but imposes more restrictive rate limits without one; bulk database downloads require registration/application-key use. The project currently has neither provider key configured, so these sources remain UNCONFIGURED rather than clean. See [URLhaus API documentation](https://urlhaus.abuse.ch/api/), [PhishTank API information](https://phishtank.org/api_info.php), and [PhishTank developer information](https://phishtank.org/developer_info.php).
 - **Scope:** This follow-up changed documentation only. No source code, secrets, provider credentials, firewall rules, or production environment settings were changed.
+
+
+## Final validation update — 2026-12-24
+
+- **Current production commit at start of this check:** `0719d92f52cffabb890f3f8b8239a03b5d2b9a13` (`docs: update README to latest CI and smoke checks`).
+- **GitHub Actions CI #249:** completed successfully. All workflow steps passed: clean dependency install, `npm audit --audit-level=high`, API-backed automated tests, TypeScript type-check, production frontend build, and production server smoke check. The repository's README records 344 tests across 16 specifications; CI job conclusion is success.
+- **Production Smoke Tests #48:** completed successfully.
+- **Vercel:** production deployment `dpl_BfcdhKELYSk7aKVEUfyXPrbgJTNS` is READY and serves the same `main` commit. The production alias `fraud-link-detector-phi.vercel.app` is attached.
+- **Fresh live checks:** homepage returned HTTP 200; `GET /api/health` returned HTTP 200 with `status: ok`. The response included HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, Referrer-Policy, and Permissions-Policy.
+- **Live threat-intelligence check:** one POST request for `https://example.com` returned a partial-availability assessment. Google Safe Browsing v5 returned `clean` for this test URL. URLhaus and PhishTank returned `unconfigured`; these are not clean results. The API correctly reported two unconfigured feeds and did not present the overall assessment as fully verified clean.
+- **Provider configuration boundary:** URLhaus requires an abuse.ch Auth-Key; PhishTank's application key is not configured. No credentials were available to configure either provider. No paid plan or external service was purchased.
+- **Microlink SSRF boundary:** a temporary controlled redirector was created for loopback, RFC1918 private IPv4, and link-local test destinations. Microlink's API returned HTTP 429 `ERATE` for all requests after the daily quota was reached. The redirect-to-private handling therefore remains **inconclusive**; no SSRF protection pass or fail is claimed. The temporary sandbox was stopped. A follow-up email was sent to Microlink requesting a small test allowance or an approved test endpoint.
+- **Proxy-header behavior:** local regression tests and Vercel's documented forwarded-header handling support the current `TRUST_PROXY=1` configuration. A production ingress spoofing test remains unverified; the response does not expose the resolved client IP, so a reliable end-to-end assertion needs an approved observable test or platform confirmation.
+- **No application code, production environment variables, secrets, firewall rules, DNS records, or deployment settings were changed during this validation.**
+
+### Final outstanding external dependencies
+
+1. Configure URLhaus and PhishTank credentials if the owner wants those feeds enabled. Until then, their UI status must remain `unconfigured`.
+2. Obtain Microlink's response / renewed test allowance before claiming redirect-to-private SSRF behavior is verified.
+3. Complete a production proxy-header spoofing assertion if an observable, non-disruptive method becomes available.
+4. Automatic scan-history expiry remains a product choice; the current manual-clear behavior was intentionally left unchanged.
+
+These items cannot be truthfully marked complete from the current credentials, vendor access, or observable production behavior. All available code/CI/build/smoke checks and the current production health check passed.
