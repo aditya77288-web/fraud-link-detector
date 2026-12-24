@@ -250,15 +250,20 @@ export function createApp(options?: ApiRouterOptions): express.Express {
 
   // Configure reverse proxy trust: configurable via TRUST_PROXY env var
   // Never trust forwarded headers unless the deployment explicitly configures its proxy.
-  const trustProxyEnv = process.env.TRUST_PROXY ?? 'false';
-  if (trustProxyEnv === 'false' || trustProxyEnv === '0') {
+  const rawTrustProxy = (process.env.TRUST_PROXY ?? 'false').trim();
+  const normalizedTrustProxy = rawTrustProxy.toLowerCase();
+  if (normalizedTrustProxy === '' || normalizedTrustProxy === 'false' || normalizedTrustProxy === '0') {
     app.set('trust proxy', false);
-  } else if (trustProxyEnv === 'true') {
+  } else if (normalizedTrustProxy === 'true') {
+    console.warn('TRUST_PROXY=true trusts all proxy hops; prefer an explicit hop count (e.g. TRUST_PROXY=1) behind a known reverse proxy.');
     app.set('trust proxy', true);
-  } else if (!isNaN(Number(trustProxyEnv))) {
-    app.set('trust proxy', Number(trustProxyEnv));
+  } else if (/^\d+$/.test(rawTrustProxy)) {
+    app.set('trust proxy', Number(rawTrustProxy));
+  } else if (/^-?\d+(\.\d+)?$/.test(rawTrustProxy) || normalizedTrustProxy === 'infinity' || normalizedTrustProxy === 'nan') {
+    console.error('Invalid numeric TRUST_PROXY value; defaulting to false.');
+    app.set('trust proxy', false);
   } else {
-    app.set('trust proxy', trustProxyEnv);
+    app.set('trust proxy', rawTrustProxy);
   }
 
   // Global security headers
@@ -267,6 +272,10 @@ export function createApp(options?: ApiRouterOptions): express.Express {
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader(
+      'Content-Security-Policy-Report-Only',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+    );
     next();
   });
 
@@ -299,7 +308,13 @@ export function createApp(options?: ApiRouterOptions): express.Express {
         (req.headers['x-vercel-original-url'] as string | undefined) ||
         (req.headers['x-matched-path'] as string | undefined);
 
-      if (originalUrl && originalUrl.startsWith('/api/')) {
+      if (
+        typeof originalUrl === 'string' &&
+        originalUrl.startsWith('/api/') &&
+        !originalUrl.includes('..') &&
+        !originalUrl.includes('\\') &&
+        knownEndpoints.some((ep) => originalUrl === `/api${ep}` || originalUrl.startsWith(`/api${ep}?`))
+      ) {
         req.url = originalUrl;
       }
     }

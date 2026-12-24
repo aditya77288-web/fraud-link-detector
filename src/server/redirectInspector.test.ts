@@ -485,3 +485,43 @@ test('Redirect Inspector: Does not reflect raw network error details that contai
   assert.doesNotMatch(result.statusMessage, new RegExp(secret));
   assert.doesNotMatch(JSON.stringify(result), new RegExp(secret));
 });
+
+test('Redirect Inspector SSRF: Blocks redirect chains to private IPv4, link-local, IPv6 private/loopback, hex-mapped IPv6, and trailing-dot localhost', async () => {
+  const destinations = [
+    'http://127.0.0.1:8080/internal',
+    'http://10.0.0.5/admin',
+    'http://172.16.4.2/status',
+    'http://192.168.10.1/router',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://[::1]:3000/',
+    'http://[fd00::1]/',
+    'http://[fec0::1]/',
+    'http://[0::ffff:7f00:1]/',
+    'http://localhost./admin',
+    'http://metadata.google.internal./',
+    'http://127.0.0.1:6379/',
+  ];
+  const mockDns = createMockDns({ 'public-hop.example.com': { v4: ['93.184.216.34'] } });
+
+  for (const dest of destinations) {
+    let secondHopCalled = false;
+    const mockHttp: HttpRequester = async (url) => {
+      if (url.hostname === 'public-hop.example.com') {
+        return {
+          statusCode: 302,
+          statusText: 'Found',
+          headers: { location: dest },
+          durationMs: 5,
+        };
+      }
+      secondHopCalled = true;
+      throw new Error(`Must not connect to ${dest}`);
+    };
+    const result = await inspectRedirectChain('https://public-hop.example.com/start', {
+      dnsResolver: mockDns,
+      httpRequester: mockHttp,
+    });
+    assert.equal(result.status, 'BLOCKED_SPECIAL_USE_IP', `Expected BLOCKED_SPECIAL_USE_IP for redirect to ${dest}`);
+    assert.equal(secondHopCalled, false, `Should never connect to ${dest}`);
+  }
+});

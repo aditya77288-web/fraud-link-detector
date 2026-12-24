@@ -70,6 +70,7 @@ test('Vercel Config: vercel.json contains valid Vite build settings and non-dest
   assert.equal(headerMap.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(headerMap.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(headerMap.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
+  assert.ok(String(headerMap.get('content-security-policy-report-only') || '').includes("default-src 'self'"));
 });
 
 test('Endpoint 0: GET /api returns 200 with service index and endpoints list', async () => {
@@ -104,6 +105,7 @@ test('Endpoint 1: GET /api/health returns 200 with status ok and security header
   assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
   assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
   assert.equal(res.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
+  assert.ok((res.headers.get('content-security-policy-report-only') || '').includes("default-src 'self'"));
   assert.equal(res.headers.get('x-powered-by'), null);
 
   const data = await res.json();

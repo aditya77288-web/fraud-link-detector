@@ -145,7 +145,7 @@ To ensure complete technical transparency, features are categorized into impleme
 - [x] **Isolated Cloud Website Screenshot**: Ephemeral cloud-rendered visual preview via external isolated sandbox (Microlink API) with local SSRF pre-flight blocking, 8-second global timeout, 2MB incremental stream ceiling, raster magic-bytes validation, and CDN privacy disclosure.
 - [x] **Privacy Labels & Layered Disclosures**: Header accurately presents `"Local URL Analysis"` and `"Privacy-Focused Processing"` badges, complemented by a dedicated Privacy Architecture card detailing all 5 processing layers.
 - [x] **Brand Impersonation & Lookalike Domain Detection (Phase 2)**: Client-side detection of typosquatting (Damerau-Levenshtein edit distance), common visual character substitutions (`0/o`, `1/l`, `rn/m`, `vv/w`, `cl/d`), misleading subdomain structures, suspicious hyphenation, unofficial TLD hijacking, RFC 3492 Punycode decoding, and mixed-script Unicode homograph attacks targeting a curated catalog of 24 high-target brands, with false-positive protections and legitimate official domain exemptions.
-- [x] **Automated Test Suite**: **344 automated tests across 16 specifications** are verified passing in GitHub Actions CI run #244 (0 failures; 2026-12-23). The pipeline also passed dependency auditing (0 vulnerabilities), TypeScript type-checking, production frontend build, and production server smoke testing. The separate Production Smoke Tests workflow run #43 also passed.
+- [x] **Automated Test Suite**: **361 automated tests across 16 specifications** (+4 standalone in `src/utils/defang.test.ts`) pass locally on branch `security/final-audit-remediation` (0 failures; 2026-12-24). `npm ci`, `npm audit --audit-level=high` (0 vulnerabilities), `npm run lint` (`tsc --noEmit`), and `npm run build` all passed; Production Smoke Tests against `https://fraud-link-detector-phi.vercel.app` passed 10/10. Prior `main` baseline CI run #249 passed 344 tests.
 
 ### 2. Partially Implemented Features
 
@@ -345,7 +345,7 @@ To guarantee reliability and prevent silent false negatives, the integration is 
 All regression tests run in fully hermetic offline environments using dependency injection and mock response generators. No live Google API calls or malicious destination fetches are made during test execution:
 
 ```bash
-# Execute the complete automated test suite (344 tests locally)
+# Execute the complete automated test suite (361 tests locally)
 npm test
 
 # Run backend API integration tests (including Safe Browsing and Threat Correlation)
@@ -626,7 +626,7 @@ npm run start
 - `npm run build`: Compiles production frontend bundle to `dist/` (`vite build`).
 - `npm run start`: Runs the production server with pre-built static assets. `cross-env` makes the `NODE_ENV=production` setting work consistently on Windows, macOS, and Linux.
 - `npm run lint`: Runs TypeScript static type checking only (`tsc --noEmit`). No standalone ESLint configuration is currently installed.
-- `npm test`: Runs automated unit and integration tests via `tsx --test` (**344 tests across 16 specifications** in the current local workspace; 333 across 15 in CI #236).
+- `npm test`: Runs automated unit and integration tests via `tsx --test` (**361 tests across 16 specifications** on branch `security/final-audit-remediation`; 4 additional tests in standalone `src/utils/defang.test.ts`).
 - `npm run clean`: Removes generated `dist/` and `server.js` outputs using a cross-platform Node.js script.
 
 ---
@@ -705,7 +705,7 @@ npm run build
 ```
 
 ### Verified Test Suite Summary
-Latest committed `main` verification: GitHub Actions CI run #249 passed **344 test cases across 16 test specifications** (344 passed, 0 failed), `npm ci`, `npm run lint` (`tsc --noEmit`), `npm run build`, and `npm audit --audit-level=high` (0 vulnerabilities). Production Smoke Tests run #48 also passed on 2026-12-24. An isolated sandbox run can differ when external DNS/RDAP egress is restricted; see the security evaluation record for its limitations. See [docs/DETECTION-AND-SECURITY-EVALUATION.md](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the historical test-count reconciliation table and updated synthetic evaluation metrics. Use the CI status badge above as the pass/fail source for committed runs:
+Latest local audit verification (branch `security/final-audit-remediation`, 2026-12-24): **`npm test` passed 361/361 tests across 16 specifications** (0 failed, 0 skipped), standalone `src/utils/defang.test.ts` passed **4/4**, `npm ci`, `npm run lint` (`tsc --noEmit`), `npm run build`, and `npm audit --audit-level=high` (**0 vulnerabilities**) all passed. Prior committed `main` CI run #249 passed 344 tests and Production Smoke Tests run #48 passed on 2026-12-24; direct production smoke execution on 2026-12-24 passed 10/10. Local scan history uses **manual deletion only** (no automatic expiry). See [docs/DETECTION-AND-SECURITY-EVALUATION.md](docs/DETECTION-AND-SECURITY-EVALUATION.md) for the full audit record and remaining external dependencies. Use the CI status badge above as the pass/fail source for committed runs:
 - `src/utils/urlParser.test.ts`: RFC 3986 normalization, default ports, authority credential handling, Punycode parsing.
 - `src/utils/riskEngine.test.ts`: Deterministic scoring rules, threshold clamping, edge-case heuristic triggers.
 - `src/utils/historyStorage.test.ts`: Local storage persistence, storage-blocked fallbacks, LRU bounds, credential/token redaction (including unknown parameter Base64/hex/prefixed tokens, URL hash fragments, and hardened malformed URL fallback covering userinfo, sensitive path segments, query/fragment secrets, and opaque fragments).
