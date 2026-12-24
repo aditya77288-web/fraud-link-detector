@@ -6,13 +6,14 @@
 
 ## Executive result
 
-The production application is operational and its primary controls have direct evidence. This is not an independent security certification. One external provider behavior remains inconclusive, the Vercel managed-rule enforcement policy remains an owner decision, and URL redaction retains a documented residual limitation.
+The production application is operational and its primary controls have direct evidence. This is not an independent security certification. Microlink provider-side redirect behavior remains inconclusive; Vercel managed-rule enforcement is constrained by the project's current plan; URL redaction retains a documented residual limitation.
 
 ## Current deployment and application
 
-- Production deployment serving the public alias was verified READY before the latest dependency-only merge.
-- Latest source change: `6282cc6b53c66e6e6785be52a2f859d2775114cf` — PR #46, CI lockfile consistency fix.
-- The production deployment for that merge was observed BUILDING during this recheck; verify READY and smoke tests before declaring deployment complete.
+- Latest source change: `039e4cbc28d49f58f5694330941a495f3040af77` — PR #47, production-security status reconciliation.
+- Latest production deployment: `dpl_4TUCDchE5CUiNZs7kwd232y5SC4w`, state `READY`, serving the `main` commit above.
+- Post-merge CI run `51591554878` and Production Smoke Tests run `51591554970` both completed successfully.
+- A fresh runtime-log check over the latest 30-minute window returned no entries; this is not a guarantee that no errors occurred outside that window.
 - Live homepage, `/api/health`, and `/api/` returned HTTP 200.
 - The API discovery route listed health, threat-check, threat-intel, recon, redirect-chain, and screenshot endpoints.
 
@@ -48,16 +49,17 @@ The production application is operational and its primary controls have direct e
 
 ### SEC-001 — Microlink provider-side SSRF behavior
 
-- Microlink replied to the initial disclosure request with permission to proceed.
+- Microlink's initial reply authorized the limited test ("Please do it and tell us").
 - Controlled redirect attempts toward loopback, private IPv4, and link-local test destinations were blocked from producing a result by Microlink HTTP 429 `ERATE` daily quota.
-- A follow-up requested a small test allowance or approved sandbox procedure. No response to that follow-up was present at recheck time.
-- Do not bypass quotas or probe beyond the authorized scope. The vendor-side redirect-to-private behavior remains **INCONCLUSIVE**, not PASS.
+- A follow-up requested a small test allowance/reset or approved sandbox procedure. No response to that specific quota follow-up was present at the latest mailbox check.
+- Per the current task scope, no further Microlink-dependent testing or vendor follow-up is being performed in this completion pass. Do not bypass quotas or probe beyond the authorized scope. The vendor-side redirect-to-private behavior remains **INCONCLUSIVE**, not PASS.
 
 ### SEC-010 — Vercel managed attack categories
 
 - Active configuration: Firewall enabled; API rate-limit rule denies above 180 requests per client IP per 60 seconds.
 - GEN, RCE, SQLi, and XSS managed categories are enabled in `log` mode. Other listed categories are inactive.
-- Log mode records matching requests but does not block them. Whether to use challenge/deny requires owner review of false positives and an explicit enforcement decision. No firewall policy was changed during this recheck.
+- An attempted least-scope update to enable `deny` for RCE, SQLi, and XSS was rejected by Vercel with HTTP 402: the OWASP Core Ruleset must be enabled to modify CRS rules. The API supplied a user-action-required billing/plan remediation; no bypass or alternative-team mutation was attempted.
+- Current firewall state is therefore unchanged: firewall enabled, API rate limit active, managed categories log-only. To change managed enforcement, the project owner must resolve the Vercel plan/OWASP Core Ruleset requirement and then review false-positive impact before rollout.
 
 ### SEC-004 — URL redaction residual limitation
 
@@ -76,8 +78,20 @@ No changes were made to CSP policy, threat-intelligence providers, SSRF protecti
 
 ## Completion criteria
 
-1. Post-merge GitHub CI succeeds on the merged commit.
-2. The latest Vercel production deployment reaches READY and the production smoke workflow succeeds.
-3. Microlink provides a renewed quota/sandbox response and the authorized limited test yields observable results; otherwise keep SEC-001 explicitly inconclusive.
-4. Owner reviews the Vercel managed-rule log evidence and decides whether selected categories should remain log-only or move to challenge/deny.
+1. Post-merge GitHub CI succeeds on the merged commit. **Complete:** run `51591554878` passed.
+2. The latest Vercel production deployment reaches READY and the production smoke workflow succeeds. **Complete:** deployment `dpl_4TUCDchE5CUiNZs7kwd232y5SC4w` is READY; run `51591554970` passed.
+3. Microlink provides a renewed quota/sandbox response and the authorized limited test yields observable results; otherwise keep SEC-001 explicitly inconclusive. **External dependency; intentionally left pending.**
+4. Vercel managed-rule enforcement requires enabling the OWASP Core Ruleset under the applicable Vercel plan and then an owner-approved rollout. **Blocked by Vercel HTTP 402 plan requirement; no firewall policy change was applied.**
 5. Any future security claims remain limited to the tests and evidence actually obtained.
+
+
+## Final operational recheck — 2026-12-24 (PR #47)
+
+- Main commit: `039e4cbc28d49f58f5694330941a495f3040af77`. PR #47 merged successfully; no open repository issues were returned by the connected GitHub issue search.
+- Latest production deployment `dpl_4TUCDchE5CUiNZs7kwd232y5SC4w` is READY. CI run `51591554878` and production smoke run `51591554970` both passed.
+- Active Vercel firewall was re-read: firewall enabled; `/api` rate limit denies above 180 requests per IP per 60 seconds; GEN/RCE/SQLi/XSS are active in log mode; other listed CRS categories are inactive.
+- Vercel rejected a narrowly scoped attempt to move RCE/SQLi/XSS to deny with HTTP 402 because the OWASP Core Ruleset must be enabled. No change was made. This is a platform/plan prerequisite, not a code defect.
+- Runtime logs for the latest 30 minutes returned no records, including no error/fatal records. Absence of retained logs is not proof of zero production errors.
+- Microlink remains the only external-provider-dependent test intentionally deferred in this work pass; its redirect-to-private SSRF behavior remains inconclusive because the controlled attempts encountered the provider daily quota.
+- Residual limitations remain: arbitrary short unknown-format secrets may evade local URL redaction; Google Safe Browsing key presence does not prove credential validity; no independent penetration test or certification is claimed.
+
