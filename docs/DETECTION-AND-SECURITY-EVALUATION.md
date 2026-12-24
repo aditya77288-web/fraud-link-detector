@@ -169,3 +169,12 @@ These metrics evaluate **offline synthetic heuristic rules only**. Real-world pr
 4. Scan-history retention decision is resolved: **manual deletion only**; the existing behavior is retained and documented.
 
 The remaining external dependencies cannot be truthfully marked complete from the current credentials, vendor access, or observable production behavior. All available code/CI/build/smoke checks and the current production health check passed.
+
+
+## PhishTank keyless Check URL support — implementation update (2026-12-24)
+
+- The official PhishTank individual Check URL API documents `app_key` as optional. Requests without a key are subject to substantially lower rate limits; an over-limit response is HTTP 509. The API also asks clients to send a descriptive User-Agent. See [PhishTank API Information](https://www.phishtank.org/api_info.php).
+- Fraud Link Detector now treats PhishTank as available for individual URL lookups even when `PHISHTANK_API_KEY` is absent. In keyless mode, the request includes only `url` and `format=json`; it omits `app_key` entirely. When a non-empty key is configured, the key is included for the higher published rate limit.
+- HTTP 509 and 429 responses remain `unavailable` and are not interpreted as clean. No automatic retry or rate-limit bypass is implemented. The existing request timeout, abort propagation, bounded response parsing, and generic network-error handling remain in place.
+- Automated regression coverage now checks keyless request construction, keyed request construction, keyless orchestration, verified phishing, clean results, invalid responses, timeout handling, and HTTP 509 handling.
+- Keyless availability does not imply unlimited or high-volume access. Production behavior still requires a controlled live request to establish current provider reachability and rate-limit headers; automated mock tests do not establish live provider compatibility.
