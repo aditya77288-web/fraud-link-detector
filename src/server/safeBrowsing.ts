@@ -92,13 +92,61 @@ export function validateThreatCheckUrl(rawInput: unknown): UrlValidationResult {
 }
 
 /**
+ * Canonicalize client IP addresses for rate-limit keying so IPv4-mapped IPv6
+ * representations (dotted, expanded, or hex) share the same bucket as IPv4.
+ */
+export function canonicalizeClientIp(raw: string): string {
+  const normalized = raw.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  if (!normalized) return 'unknown';
+
+  // Direct dotted IPv4-mapped IPv6 (e.g. ::ffff:198.51.100.42 or 0:0:0:0:0:ffff:198.51.100.42)
+  const dottedMapped = normalized.match(/^(?:::ffff:|(?:0{1,4}:){5}0*ffff:)(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (dottedMapped) return dottedMapped[1];
+
+  // Canonical hex IPv4-mapped IPv6 (e.g. ::ffff:c633:642a or 0::ffff:c633:642a)
+  if (normalized.includes(':')) {
+    let input = normalized;
+    if (input.includes('.')) {
+      const separator = input.lastIndexOf(':');
+      const octets = input.slice(separator + 1).split('.').map(Number);
+      if (octets.length === 4 && octets.every((octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255)) {
+        const high = ((octets[0] << 8) | octets[1]).toString(16);
+        const low = ((octets[2] << 8) | octets[3]).toString(16);
+        input = `${input.slice(0, separator + 1)}${high}:${low}`;
+      }
+    }
+    const halves = input.split('::');
+    if (halves.length <= 2) {
+      const left = halves[0] ? halves[0].split(':') : [];
+      const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+      const missing = 8 - left.length - right.length;
+      if ((halves.length === 1 && missing === 0) || (halves.length === 2 && missing >= 1)) {
+        const groups = halves.length === 1 ? left : [...left, ...Array(missing).fill('0'), ...right];
+        if (groups.length === 8 && groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) {
+          const isMapped =
+            groups.slice(0, 5).every((group) => parseInt(group, 16) === 0) &&
+            parseInt(groups[5], 16) === 0xffff;
+          if (isMapped) {
+            const high = parseInt(groups[6], 16);
+            const low = parseInt(groups[7], 16);
+            return `${(high >> 8) & 0xff}.${high & 0xff}.${(low >> 8) & 0xff}.${low & 0xff}`;
+          }
+        }
+      }
+    }
+  }
+
+  return normalized;
+}
+
+/**
  * Rate limit requests by client IP. Use Upstash Redis when configured for shared
  * counters across instances; otherwise fall back to a bounded local counter.
  */
 export function createRateLimiter(maxRequests = 60, windowMs = 60000, maxClientRecords = 10000) {
   const clients = new Map<string, { count: number; resetTime: number }>();
-  const redisUrlValue = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const redisUrlValue = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   let redisUrl: URL | undefined;
 
   try {
@@ -122,11 +170,7 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000, maxClientR
   cleanupTimer.unref();
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    const rawIp = (req.ip || req.socket.remoteAddress || 'unknown').trim().toLowerCase();
-    // Canonicalize IPv4-mapped IPv6 addresses so ::ffff:198.51.100.42 and
-    // 198.51.100.42 share the same rate-limit bucket.
-    const mappedIpv4Match = rawIp.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
-    const clientIp = mappedIpv4Match ? mappedIpv4Match[1] : rawIp;
+    const clientIp = canonicalizeClientIp(req.ip || req.socket.remoteAddress || 'unknown');
 
     if (redisConfigIncomplete) {
       res.status(503).json({
@@ -151,7 +195,14 @@ export function createRateLimiter(maxRequests = 60, windowMs = 60000, maxClientR
         if (!redisResponse.ok) throw new Error(`Redis returned HTTP ${redisResponse.status}`);
         const payload = await redisResponse.json() as { result?: unknown };
         const result = payload.result;
-        if (!Array.isArray(result) || typeof result[0] !== 'number' || typeof result[1] !== 'number') {
+        if (
+          !Array.isArray(result) ||
+          typeof result[0] !== 'number' ||
+          typeof result[1] !== 'number' ||
+          !Number.isInteger(result[0]) ||
+          result[0] < 1 ||
+          !Number.isFinite(result[1])
+        ) {
           throw new Error('Redis returned an invalid rate-limit result');
         }
 
