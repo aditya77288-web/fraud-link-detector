@@ -213,3 +213,26 @@ The remaining external dependencies cannot be truthfully marked complete from th
 - **Microlink SSRF redirect testing (`SEC-001`):** **BLOCKED / INCONCLUSIVE** for live provider testing (daily quota previously returned HTTP 429 `ERATE`; not bypassed). Local mock server and redirect-inspector SSRF tests all passed, but do not substitute for live vendor-side redirect verification.
 - **Production `TRUST_PROXY=1` spoofing probe (`SEC-003`):** **INCONCLUSIVE** on production ingress (effective client IP is not exposed in HTTP responses); **PASS** locally across normal, spoofed `X-Forwarded-For`, spoofed `X-Real-IP`, spoofed `Forwarded`, multiple `X-Forwarded-For` header lines, malformed headers, and rate-limit enforcement tests.
 - **Scan-history retention policy (`SEC-017`):** Retained as **manual deletion only**; no automatic expiry added.
+
+
+---
+
+## Reconciliation addendum — 2026-12-24 (PR #41 production deployment)
+
+This addendum supersedes any earlier "current" or "not yet deployed" statements above. Earlier dated entries remain as historical audit snapshots and must not be read as the present production state.
+
+- **Current production commit:** `78fc65b2ad882a17c148853e3871024f5e13801b`, merged by PR #41 and deployed to Vercel production deployment `dpl_G4nnqeZ36P798XPe4DahhLFxp7Ek` (state `READY`).
+- **Current GitHub CI:** run #51562523267 on the current `main` commit completed successfully. All workflow steps passed, including dependency installation, high/critical dependency audit, automated tests, TypeScript check, production build, and production-server smoke test.
+- **Current production smoke workflow:** run #51562523291 completed successfully on the same commit.
+- **Security remediation merged by PR #41:** SEC-021 through SEC-026, BUG-007, and CSP Report-Only rollout are merged. The earlier statements that BUG-007 was not deployed and that CSP was unconfigured are historical and superseded.
+- **CSP status:** `Content-Security-Policy-Report-Only` is configured; enforcing `Content-Security-Policy` is not yet enabled. Review browser violation reports and inline theme initialization compatibility before enforcement. Report-only mode does not block resources.
+- **Automated test evidence:** the PR #41 branch reports 361/361 tests passing across 16 specifications, plus 4/4 standalone defang tests. Current main CI run #51562523267 is green. Do not infer an exact current-main test count from the workflow conclusion alone; consult the run log for its printed summary.
+- **Proxy validation:** all six local spoofed-header scenarios pass according to the PR #41 audit record. Production effective-client-IP verification remains INCONCLUSIVE because the production response does not expose the effective IP and no suitable ingress-level evidence was available.
+- **Microlink:** local mock-server and redirect-inspector SSRF tests pass. Live vendor-side redirect-to-private-address validation remains BLOCKED / INCONCLUSIVE due to the previously exhausted vendor quota. No quota bypass or out-of-scope probing was performed.
+- **Threat-intelligence configuration:** production environment metadata lists `URLHAUS_API_KEY` and `GOOGLE_SAFE_BROWSING_API_KEY`; PhishTank keyless mode is supported and does not require `PHISHTANK_API_KEY`. Secret values were not accessed.
+- **Rate limiting:** the Vercel edge rule remains configured at 180 requests per 60 seconds per IP for `/api`. Upstash shared Redis variables are absent; the application uses its bounded per-process fallback in addition to the edge rule.
+- **Scan history:** owner decision remains manual deletion only; no automatic expiry is configured.
+
+### Current readiness conclusion
+
+The code remediation is merged and production-deployed; current main CI and production smoke workflows pass. The application is operational. The security audit is **not fully independently verified**: live Microlink SSRF behavior and production effective-client-IP handling remain inconclusive. CSP is report-only, not enforcing. These limitations are explicit and must not be described as completed security certification.
