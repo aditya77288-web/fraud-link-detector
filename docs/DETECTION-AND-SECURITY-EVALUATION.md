@@ -190,13 +190,16 @@ The remaining external dependencies cannot be truthfully marked complete from th
 - **`src/server/app.ts` (`SEC-025`, Low):** Hardened `TRUST_PROXY` parsing (trim, case-insensitive `false`/`true`, empty string as `false`, unsigned integer hop counts only, invalid numeric values fail closed to `false`, warns on `TRUST_PROXY=true`). Restricted `x-vercel-original-url` / `x-matched-path` fallback recovery strictly to known `/api/<endpoint>` paths without `..` or `\`.
 - **`src/server/safeBrowsing.ts` (`SEC-026`, Low):** `createRateLimiter()` canonicalizes IPv4-mapped IPv6 addresses (`::ffff:x.x.x.x` → `x.x.x.x`) so both representations share the same bucket. `querySafeBrowsing()` sets `redirect: 'manual'` so unexpected 3xx responses fail closed as `502 unavailable` without forwarding the API key.
 
+- **`src/server/threatProviders/phishtankProvider.ts` (`BUG-007`, Low):** Distinguished community-rejected submissions (`verified: true, valid: false` → `clean` with explicit historical-rejection evidence) from pending/unverified submissions (`verified: false` → `suspicious`). Verified by regression tests in `src/server/threatCorrelation.test.ts`.
+- **`vercel.json` & `src/server/app.ts` (`SEC-016`, Low):** Added `Content-Security-Policy-Report-Only` (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'`). Observe violations after deploy (including the inline theme-init script in `index.html`) before promoting to enforcing mode.
+
 ### Automated verification (local branch `security/final-audit-remediation`)
 - `npm ci`: passed (144 packages added, 0 vulnerabilities).
-- `npm test`: **359 tests, 359 passed, 0 failed, 0 skipped** across 16 test specifications (+15 new security regression tests vs 344).
+- `npm test`: **361 tests, 361 passed, 0 failed, 0 skipped** across 16 test specifications (+17 new security/accuracy regression tests vs 344).
 - Standalone `src/utils/defang.test.ts`: **4 tests, 4 passed, 0 failed**.
 - `npm run lint` (`tsc --noEmit`): passed (exit 0).
 - `npm audit --audit-level=high`: **0 vulnerabilities**.
-- `npm run build` (`vite build`): passed (345 ms).
+- `npm run build` (`vite build`): passed (330 ms).
 
 ### Live production verification (2026-12-24, `https://fraud-link-detector-phi.vercel.app`)
 - **HTTP → HTTPS enforcement:** `http://fraud-link-detector-phi.vercel.app/api/health` returned `HTTP 308` redirecting to HTTPS.
@@ -206,7 +209,7 @@ The remaining external dependencies cannot be truthfully marked complete from th
   - `google_safe_browsing`: `clean` (74 ms)
   - `urlhaus`: `clean` (566 ms) — confirms URLhaus is now configured and reachable in production.
   - `phishtank`: `suspicious` (126 ms) — overall `Suspicious Intelligence` (confidence 65), `0` unavailable, `0` unconfigured.
-  - **Accuracy observation (`BUG-007`, Low / not altered):** PhishTank's `checkurl` API defines `verified: true, valid: false` as a community-verified *non-phish* (rejected/false-positive submission), whereas `phishtankProvider.ts` currently returns `suspicious` whenever `isValid === false || isVerified === false`. Because `example.com` returned `suspicious`, owner review is recommended before changing verified-invalid handling.
+  - **Accuracy fix (`BUG-007`, Low):** PhishTank's `checkurl` API defines `verified: true, valid: false` as a community-verified *non-phish* (rejected/false-positive submission), whereas `phishtankProvider.ts` previously returned `suspicious` whenever `isValid === false || isVerified === false`. Fixed on branch `security/final-audit-remediation` (not yet deployed to production).
 - **Microlink SSRF redirect testing (`SEC-001`):** **BLOCKED / INCONCLUSIVE** for live provider testing (daily quota previously returned HTTP 429 `ERATE`; not bypassed). Local mock server and redirect-inspector SSRF tests all passed, but do not substitute for live vendor-side redirect verification.
 - **Production `TRUST_PROXY=1` spoofing probe (`SEC-003`):** **INCONCLUSIVE** on production ingress (effective client IP is not exposed in HTTP responses); **PASS** locally across normal, spoofed `X-Forwarded-For`, spoofed `X-Real-IP`, spoofed `Forwarded`, multiple `X-Forwarded-For` header lines, malformed headers, and rate-limit enforcement tests.
 - **Scan-history retention policy (`SEC-017`):** Retained as **manual deletion only**; no automatic expiry added.
